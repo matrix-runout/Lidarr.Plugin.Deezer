@@ -4,5 +4,5 @@
 	branch = develop
 [submodule "ext/DeezNET"]
 	path = ext/DeezNET
-	url = https://github.com/jasonpatrickellykrause/DeezNET
+	url = https://github.com/matrix-runout/DeezNET
 	branch = main

@@ -12,7 +12,7 @@ The main differences from upstream:
 - **Fewer failed grabs:** search results only offer FLAC or MP3 320 when every track on the album is available at that quality.
 - **Problems you can see:** failed downloads appear in Activity so Lidarr can search again, and **System** > **Status** reports a dead ARL or a Deezer edition missing from MusicBrainz.
 - **MusicBrainz tagging:** downloaded files carry the release, artist, and recording IDs Lidarr matched, which helps imports.
-- **Maintained dependencies:** the plugin builds [a maintained fork of DeezNET](https://github.com/jasonpatrickellykrause/DeezNET) from source, and Dependabot, CodeQL, and signed build provenance cover both projects.
+- **Maintained dependencies:** the plugin builds [a maintained fork of DeezNET](https://github.com/matrix-runout/DeezNET) from source, and Dependabot, CodeQL, and signed build provenance cover both projects.
 
 You can't install this fork alongside TrevTV's plugin. See [Switching from another Deezer plugin](#switching-from-another-deezer-plugin).
 
@@ -60,7 +60,7 @@ Your Deezer indexer and download client settings are kept in Lidarr's database, 
 
 If you installed this fork's 10.1.0.1 release, the uninstall button can't remove it, because that build reports TrevTV as its owner. Remove its folder manually instead:
 1. Stop Lidarr.
-2. Delete the `Lidarr.Plugin.Deezer` folder under `plugins/jasonpatrickellykrause/` in Lidarr's data folder. That's `/var/lib/lidarr/plugins` for a native Linux install, or `/config/plugins` in Docker.
+2. In Lidarr's `plugins` folder, delete the `Lidarr.Plugin.Deezer` folder that sits under an owner folder other than `matrix-runout` or `TrevTV`. The `plugins` folder is `/var/lib/lidarr/plugins` for a native Linux install, or `/config/plugins` in Docker.
 3. Start Lidarr and install the current release.
 
 ### Installed before the move to matrix-runout?
@@ -181,7 +181,7 @@ First release of this fork. Compared with TrevTV's 10.1.0.18:
 **Downloads**
 - Search results only offer FLAC or MP3 320 when every available track on the album has a file at that quality. Before, the plugin offered FLAC for albums Deezer can't serve in FLAC, and every track failed with `NoSourcesAvailableException`.
 - New advanced download client option, **Fall Back to Lower Quality** (off by default), downloads the next lower quality when a track isn't available at the grabbed one.
-- Includes DeezNET 1.2.3. It fixes stale bytes at the end of decrypted tracks and limits session retries. See the [DeezNET changelog](https://github.com/jasonpatrickellykrause/DeezNET#changelog).
+- Includes DeezNET 1.2.3. It fixes stale bytes at the end of decrypted tracks and limits session retries. See the [DeezNET changelog](https://github.com/matrix-runout/DeezNET#changelog).
 
 **Tagging**
 - Downloaded files get MusicBrainz release, release group, artist, and recording IDs from the album Lidarr matched. Based on [TrevTV/Lidarr.Plugin.Deezer#27](https://github.com/TrevTV/Lidarr.Plugin.Deezer/pull/27) by jtstothard, with recording IDs matched by track position so multi-disc albums tag correctly.
@@ -194,4 +194,4 @@ All of these libraries have been merged into the final plugin assembly due to (w
 - [Newtonsoft.Json](https://github.com/JamesNK/Newtonsoft.Json) is licensed under the MIT license. See [LICENSE](https://github.com/JamesNK/Newtonsoft.Json/blob/master/LICENSE.md) for the full license.
 - [BouncyCastle.Cryptography](https://github.com/bcgit/bc-csharp) is licensed under the MIT license. See [LICENSE](https://github.com/bcgit/bc-csharp/blob/master/LICENSE.md) for the full license.
 - [TagLibSharp](https://github.com/mono/taglib-sharp) is licensed under the LGPL-2.1 license. See [COPYING](https://github.com/mono/taglib-sharp/blob/main/COPYING) for the full license.
-- [DeezNET](https://github.com/jasonpatrickellykrause/DeezNET) (a fork of [TrevTV/DeezNET](https://github.com/TrevTV/DeezNET)) is licensed under the GPL-3.0 license. See [LICENSE](https://github.com/jasonpatrickellykrause/DeezNET/blob/main/LICENSE) for the full license.
+- [DeezNET](https://github.com/matrix-runout/DeezNET) (a fork of [TrevTV/DeezNET](https://github.com/TrevTV/DeezNET)) is licensed under the GPL-3.0 license. See [LICENSE](https://github.com/matrix-runout/DeezNET/blob/main/LICENSE) for the full license.
