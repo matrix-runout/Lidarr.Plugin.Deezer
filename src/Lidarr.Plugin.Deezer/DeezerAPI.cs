@@ -22,7 +22,7 @@ namespace NzbDrone.Plugin.Deezer
 
         private DeezerClient _client;
         private DateTime _lastArlUpdate;
-        private string _apiToken => _client.GWApi.ActiveUserData["checkForm"]?.ToString() ?? "null";
+        private string _apiToken => _client.GWApi.ActiveUserData?["checkForm"]?.ToString() ?? "null";
 
         internal bool CheckAndSetARL(string arl)
         {

@@ -38,6 +38,8 @@ namespace NzbDrone.Core.Indexers.Deezer
                 task.Wait();
                 jsonResponse = task.Result;
             }
+            else if (response.Request is DeezerSearchRequest { IsBarcodeLookup: true })
+                jsonResponse = ParseBarcodeResponse(response.Content);
             else
                 jsonResponse = ParseSearchResponse(response);
 
@@ -61,15 +63,22 @@ namespace NzbDrone.Core.Indexers.Deezer
                 .ToArray();
         }
 
-        // Deezer usually returns nothing for the artist:"..." query, so most searches are answered by the fallback query,
-        // which returns the artist's whole catalogue plus albums by other artists. Both tiers carry the searched artist,
-        // and album searches the album title, on the request. Recent-release and channel requests carry neither and are
-        // left as they are.
-        private IList<DeezerGwAlbum> FilterSearchResults(IndexerResponse response, IList<DeezerGwAlbum> results)
+        // Deezer usually returns nothing for the artist:"..." query, so most searches are answered by the plain query,
+        // which returns the artist's whole catalogue plus albums by other artists. Every tier carries the searched
+        // artist, and album searches the album title, on the request. Recent-release and channel requests carry neither
+        // and are left as they are.
+        public IList<DeezerGwAlbum> FilterSearchResults(IndexerResponse response, IList<DeezerGwAlbum> results)
         {
             if (response.Request is not DeezerSearchRequest request || results.Count == 0 ||
                 (request.SearchedArtist == null && request.SearchedAlbum == null))
                 return results;
+
+            // a barcode identifies the release exactly, whatever Deezer calls it
+            if (request.IsBarcodeLookup)
+            {
+                ReportAs(results, request);
+                return results;
+            }
 
             var byArtist = request.SearchedArtist == null
                 ? results.ToList()
@@ -89,7 +98,7 @@ namespace NzbDrone.Core.Indexers.Deezer
                 if (matching.Count < results.Count)
                     Logger?.Debug("Skipping {0} of {1} Deezer results that aren't '{2}' by '{3}'", results.Count - matching.Count, results.Count, request.SearchedAlbum ?? "any album", request.SearchedArtist ?? "any artist");
 
-                AlignTitles(matching, request.SearchedAlbum);
+                ReportAs(matching, request);
                 return matching;
             }
 
@@ -102,9 +111,89 @@ namespace NzbDrone.Core.Indexers.Deezer
                 return new List<DeezerGwAlbum>();
             }
 
-            // Nothing credited to the artist at all: Deezer may name the artist differently, so keep everything.
-            Logger?.Debug("No Deezer results credited to '{0}'; keeping all {1}", request.SearchedArtist ?? "any artist", results.Count);
-            return results;
+            // Nothing credited to the artist at all: Deezer may name the artist differently, so keep whatever is titled
+            // like the album. For an artist search that is everything.
+            var titledAnyArtist = results
+                .Where(r => request.SearchedAlbum == null || DeezerResultFilter.IsTitled(r, request.SearchedAlbum))
+                .Where(r => DeezerResultFilter.HasEnoughTracks(r, request.MinTrackCount))
+                .ToList();
+
+            Logger?.Debug("No Deezer results credited to '{0}'; keeping the {1} of {2} titled '{3}'", request.SearchedArtist ?? "any artist", titledAnyArtist.Count, results.Count, request.SearchedAlbum ?? "any album");
+            ReportAs(titledAnyArtist, request);
+            return titledAnyArtist;
+        }
+
+        private void ReportAs(IList<DeezerGwAlbum> results, DeezerSearchRequest request)
+        {
+            if (request.ReportAlbumAs == null && request.ReportArtistAs == null)
+            {
+                AlignTitles(results, request.SearchedAlbum);
+                return;
+            }
+
+            foreach (var result in results)
+            {
+                var artist = request.ReportArtistAs ?? result.ArtistName;
+                var album = request.ReportAlbumAs ?? result.AlbumTitle;
+
+                // A title search keeps fuzzy matches, which include the neighbouring volume ("Vol. 2" when searching
+                // "Vol. 1"). Only a result spelled like the release title that was searched is renamed; the rest keep
+                // Deezer's title and Lidarr decides.
+                if (!request.IsBarcodeLookup && request.ReportAlbumAs != null &&
+                    !string.Equals(DeezerResultFilter.AlignTitle(result.AlbumTitle, request.SearchedAlbum), request.SearchedAlbum, StringComparison.Ordinal))
+                {
+                    album = result.AlbumTitle;
+                }
+
+                if (!string.Equals(artist, result.ArtistName, StringComparison.Ordinal) ||
+                    !string.Equals(album, result.AlbumTitle, StringComparison.Ordinal))
+                {
+                    Logger?.Debug("Reporting Deezer album '{0}' by '{1}' as '{2}' by '{3}', the {4}", result.AlbumTitle, result.ArtistName, album, artist, request.IsBarcodeLookup ? "release with its barcode" : $"album with a release titled '{request.SearchedAlbum}'");
+                    result.ArtistName = artist;
+                    result.AlbumTitle = album;
+                }
+            }
+        }
+
+        // a public api album page, from album/upc:<barcode>. An unknown barcode comes back as HTTP 200 with
+        // {"error":{"type":"DataException","message":"no data","code":800}}, which is just no result.
+        public static DeezerSearchResponse ParseBarcodeResponse(string content)
+        {
+            var empty = new DeezerSearchResponse { Data = new List<DeezerGwAlbum>() };
+
+            JObject json;
+            try
+            {
+                json = JObject.Parse(content);
+            }
+            catch (JsonException)
+            {
+                return empty;
+            }
+
+            if (json["error"] != null || json["id"] == null)
+                return empty;
+
+            var album = new DeezerGwAlbum
+            {
+                AlbumId = json["id"]!.ToString(),
+                AlbumTitle = json["title"]?.ToString(),
+                ArtistId = json["artist"]?["id"]?.ToString(),
+                ArtistName = json["artist"]?["name"]?.ToString(),
+                Artists = (json["contributors"] as JArray)?
+                    .Select(c => new DeezerGwArtist { ArtistName = c["name"]?.ToString() })
+                    .ToList(),
+                TrackCount = json["nb_tracks"]?.ToString(),
+                DigitalReleaseDate = json["release_date"]?.ToString(),
+                ExplicitAlbumContent = new ExplicitAlbumContent
+                {
+                    // the public api uses the same status codes as the gw api's EXPLICIT_*_STATUS
+                    ExplicitLyrics = json["explicit_content_lyrics"]?.Type == JTokenType.Integer ? json["explicit_content_lyrics"]!.Value<int>() : 0,
+                    ExplicitCover = json["explicit_content_cover"]?.Type == JTokenType.Integer ? json["explicit_content_cover"]!.Value<int>() : 0
+                }
+            };
+
+            return new DeezerSearchResponse { Data = new List<DeezerGwAlbum> { album }, Total = 1 };
         }
 
         // see DeezerResultFilter.AlignTitle: report results that only differ in case/punctuation under Lidarr's title
