@@ -48,7 +48,9 @@ namespace NzbDrone.Core.Indexers.Deezer
 
             var results = FilterSearchResults(response, jsonResponse.Data);
 
-            var tasks = results.Select(result => ProcessResultAsync(result)).ToArray();
+            // the album title Lidarr searched for; results reported under it get a title Lidarr parses back to it
+            var searchedTitle = response.Request is DeezerSearchRequest request ? request.ReportAlbumAs ?? request.SearchedAlbum : null;
+            var tasks = results.Select(result => ProcessResultAsync(result, searchedTitle)).ToArray();
 
             Task.WaitAll(tasks);
 
@@ -254,7 +256,7 @@ namespace NzbDrone.Core.Indexers.Deezer
             }
         }
 
-        private async Task<IList<ReleaseInfo>> ProcessResultAsync(DeezerGwAlbum result)
+        private async Task<IList<ReleaseInfo>> ProcessResultAsync(DeezerGwAlbum result, string searchedTitle)
         {
             var torrentInfos = new List<ReleaseInfo>();
 
@@ -276,18 +278,18 @@ namespace NzbDrone.Core.Indexers.Deezer
             var allFlac = availableSongs.All(d => d["FILESIZE_FLAC"]!.Value<long>() > 0);
 
             // MP3 128
-            torrentInfos.Add(ToReleaseInfo(result, 1, size128));
+            torrentInfos.Add(ToReleaseInfo(result, 1, size128, searchedTitle));
 
             // MP3 320
             if (all320 && DeezerAPI.Instance.Client.GWApi.ActiveUserData["USER"]!["OPTIONS"]!["web_hq"]!.Value<bool>())
             {
-                torrentInfos.Add(ToReleaseInfo(result, 3, size320));
+                torrentInfos.Add(ToReleaseInfo(result, 3, size320, searchedTitle));
             }
 
             // FLAC
             if (allFlac && DeezerAPI.Instance.Client.GWApi.ActiveUserData["USER"]!["OPTIONS"]!["web_lossless"]!.Value<bool>())
             {
-                torrentInfos.Add(ToReleaseInfo(result, 9, sizeFlac));
+                torrentInfos.Add(ToReleaseInfo(result, 9, sizeFlac, searchedTitle));
             }
 
             return torrentInfos;
@@ -311,7 +313,7 @@ namespace NzbDrone.Core.Indexers.Deezer
             };
         }
 
-        private static ReleaseInfo ToReleaseInfo(DeezerGwAlbum x, int bitrate, long size)
+        private static ReleaseInfo ToReleaseInfo(DeezerGwAlbum x, int bitrate, long size, string searchedTitle)
         {
             var publishDate = DateTime.UtcNow;
             var year = 0;
@@ -362,7 +364,7 @@ namespace NzbDrone.Core.Indexers.Deezer
             }
 
             result.Size = size;
-            result.Title = $"{x.ArtistName} - {x.AlbumTitle}";
+            result.Title = $"{x.ArtistName} - {DeezerResultFilter.ReleaseTitleAlbum(x.AlbumTitle, searchedTitle)}";
 
             if (year > 0)
             {
