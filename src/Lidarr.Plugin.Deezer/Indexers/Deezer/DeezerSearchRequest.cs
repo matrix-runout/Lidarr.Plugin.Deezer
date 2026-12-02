@@ -17,13 +17,24 @@ namespace NzbDrone.Core.Indexers.Deezer
 
         public string SearchedArtist { get; }
 
-        // null for artist searches
+        // null for artist searches; for an alternate-title search, the MusicBrainz release title that was searched
         public string SearchedAlbum { get; }
 
         // track count of the album's shortest MusicBrainz release; null when unknown or for artist searches
         public int? MinTrackCount { get; }
 
-        // the last tier; it never comes back empty just because nothing matched the filters
+        // the last tier; it never comes back empty just because nothing was credited to the artist
         public bool IsFallback { get; }
+
+        // a public api album/upc: lookup rather than a search.music page; its result is the searched album by barcode,
+        // so it skips the artist and title filters
+        public bool IsBarcodeLookup { get; init; }
+
+        // when set, matching results are reported under these names instead of Deezer's. Lidarr maps a result to the
+        // searched album by its exact title, so a result found through another release's title or a barcode would
+        // otherwise be rejected with "Unable to parse albums from release name".
+        public string ReportArtistAs { get; init; }
+
+        public string ReportAlbumAs { get; init; }
     }
 }
