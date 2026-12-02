@@ -71,6 +71,17 @@ If System > Plugins still lists Deezer twice after the restart, uninstall both, 
 ## Changelog
 Each merge to `main` that changes the plugin publishes a release. Merges that only change documentation or CI configuration don't. Every release also lists its commits on the [Releases page](https://github.com/matrix-runout/Lidarr.Plugin.Deezer/releases).
 
+### 10.2.0.106
+- Album searches no longer reject the right Deezer release as `Wrong album` when the album's title has a part in parentheses, such as `Blow Your Mind (Mwah)`. Lidarr's release title parser drops that part ([Lidarr/Lidarr#5849](https://github.com/Lidarr/Lidarr/issues/5849)), so the plugin now lists a result titled exactly like the searched album without the parentheses (`Blow Your Mind Mwah`), which Lidarr matches. Other results keep Deezer's title, so a different version, such as `Blow Your Mind (Mwah) (Acoustic)`, is still rejected.
+
+### 10.2.0.104
+- Album searches find albums that Deezer lists under a different title or artist name. When the usual searches find nothing, the plugin tries, in order:
+  - the titles of the album's other MusicBrainz releases, for example `Vol. 1` for `Volume One`
+  - the album's barcodes, read from MusicBrainz and looked up on Deezer
+  - the album title without the artist, which helps with Various Artists compilations
+
+  Each extra search runs only when every search before it found nothing, so albums the plugin already found take no longer. The plugin lists a result it found by barcode or by another release's exact title under Lidarr's artist and album names, so Lidarr matches it to the searched album.
+
 ### 10.2.0.101
 - Includes DeezNET 1.2.7, built from `matrix-runout/DeezNET`, where DeezNET moved. Its MusicBrainz user agent now links to the new address.
 
