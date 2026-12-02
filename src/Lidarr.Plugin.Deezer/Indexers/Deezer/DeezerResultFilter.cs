@@ -16,6 +16,8 @@ namespace NzbDrone.Core.Indexers.Deezer
     public static class DeezerResultFilter
     {
         private static readonly Regex NonAlphanumericRegex = new(@"[^\p{L}\p{Nd}]+", RegexOptions.Compiled);
+        private static readonly Regex TitleParenthesesRegex = new(@"[()]", RegexOptions.Compiled);
+        private static readonly Regex MultipleSpacesRegex = new(@"\s{2,}", RegexOptions.Compiled);
 
         // the same threshold Lidarr uses for inexact album title matches (AlbumYearMatchingOptions.TitleFuzzThreshold)
         private const double TitleFuzzThreshold = 0.70;
@@ -84,6 +86,26 @@ namespace NzbDrone.Core.Indexers.Deezer
 
             var candidate = Normalize(deezerTitle);
             return candidate.Length > 0 && candidate == Normalize(searchedTitle) ? searchedTitle : deezerTitle;
+        }
+
+        // Lidarr's release title parser drops parenthesised text from the album name (Lidarr/Lidarr#5849), so
+        // "Dua Lipa - Blow Your Mind (Mwah) (2016)" parses as "Blow Your Mind", and an album search then rejects it as
+        // "Wrong album" because "Blow Your Mind (Mwah)" was searched. That check ignores punctuation, so a result titled
+        // exactly like the searched album goes into the release title with its parentheses turned into spaces
+        // ("Blow Your Mind Mwah"), which Lidarr parses whole. Square brackets survive the parser and are left alone.
+        // Every other result keeps Deezer's title, so an acoustic or live version is still rejected.
+        public static string ReleaseTitleAlbum(string albumTitle, string searchedTitle)
+        {
+            if (string.IsNullOrWhiteSpace(albumTitle) || searchedTitle == null ||
+                !string.Equals(albumTitle, searchedTitle, StringComparison.Ordinal))
+            {
+                return albumTitle;
+            }
+
+            var flattened = TitleParenthesesRegex.Replace(albumTitle, " ");
+            flattened = MultipleSpacesRegex.Replace(flattened, " ").Trim();
+
+            return flattened.Length > 0 ? flattened : albumTitle;
         }
 
         public static bool IsCreditedTo(DeezerGwAlbum album, string artist)
