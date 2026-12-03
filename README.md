@@ -71,6 +71,16 @@ If System > Plugins still lists Deezer twice after the restart, uninstall both, 
 ## Changelog
 Each merge to `main` that changes the plugin publishes a release. Merges that only change documentation or CI configuration don't. Every release also lists its commits on the [Releases page](https://github.com/matrix-runout/Lidarr.Plugin.Deezer/releases).
 
+### 10.2.0.113
+- Downloads no longer fail when Deezer lists a track as longer than its real length. Deezer lists every track of `Best Of Moody Recordings, Vol. 1` at about 1.6 times its real length, so the completeness check rejected complete tracks as incomplete at every quality. A track now also passes when it's as long as the matching track on the album's MusicBrainz release. The plugin compares tracks by position, so it uses MusicBrainz lengths only when the monitored release has the same number of tracks as Deezer's album. A 30-second preview still fails.
+- Searches for a single or an EP skip Deezer results with more than twice the tracks of the longest MusicBrainz release. Deezer often lists an album under its title track's name. A search for a 2-track single could return the 12-track album, and Lidarr then imported it over the album you already had. Album searches have no such limit, because Deezer's deluxe editions can have many more tracks than any MusicBrainz release.
+
+### 10.2.0.111
+- Track title tags include the version Deezer keeps apart from the title, such as `Watch The Sunrise (Axwell Remode)` instead of `Watch The Sunrise`. Without it, every track of a remix release had the same title. Lidarr matches tracks by title, so it often paired them with the wrong tracks and rejected the import with `Album match is not close enough`. Includes DeezNET built from [matrix-runout/DeezNET#11](https://github.com/matrix-runout/DeezNET/pull/11).
+
+### 10.2.0.109
+- Album searches find releases that Deezer files under another credited artist. Deezer files a release that two artists share under one of them, so Till West's `Same Man` appeared as `DJ Delicious - Same Man`, which Lidarr rejected as `Unknown Artist`. When a result titled like the searched album credits the searched artist, the plugin now lists the result under the searched artist. Artist searches still show Deezer's artist name.
+
 ### 10.2.0.106
 - Album searches no longer reject the right Deezer release as `Wrong album` when the album's title has a part in parentheses, such as `Blow Your Mind (Mwah)`. Lidarr's release title parser drops that part ([Lidarr/Lidarr#5849](https://github.com/Lidarr/Lidarr/issues/5849)), so the plugin now lists a result titled exactly like the searched album without the parentheses (`Blow Your Mind Mwah`), which Lidarr matches. Other results keep Deezer's title, so a different version, such as `Blow Your Mind (Mwah) (Acoustic)`, is still rejected.
 
