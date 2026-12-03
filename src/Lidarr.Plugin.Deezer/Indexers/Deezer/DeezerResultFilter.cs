@@ -125,6 +125,13 @@ namespace NzbDrone.Core.Indexers.Deezer
             return names.Any(name => NamesMatch(Normalize(name), searched));
         }
 
+        // whether the name Deezer files the album under is the searched artist, rather than another credited artist
+        public static bool IsMainArtist(DeezerGwAlbum album, string artist)
+        {
+            var searched = Normalize(artist);
+            return searched.Length == 0 || NamesMatch(Normalize(album.ArtistName), searched);
+        }
+
         private static bool NamesMatch(string candidate, string searched)
         {
             if (candidate.Length == 0)
