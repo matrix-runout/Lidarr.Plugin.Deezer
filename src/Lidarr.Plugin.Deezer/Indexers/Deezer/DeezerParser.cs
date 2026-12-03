@@ -100,6 +100,7 @@ namespace NzbDrone.Core.Indexers.Deezer
                 if (matching.Count < results.Count)
                     Logger?.Debug("Skipping {0} of {1} Deezer results that aren't '{2}' by '{3}'", results.Count - matching.Count, results.Count, request.SearchedAlbum ?? "any album", request.SearchedArtist ?? "any artist");
 
+                CreditSearchedArtist(matching, request);
                 ReportAs(matching, request);
                 return matching;
             }
@@ -123,6 +124,26 @@ namespace NzbDrone.Core.Indexers.Deezer
             Logger?.Debug("No Deezer results credited to '{0}'; keeping the {1} of {2} titled '{3}'", request.SearchedArtist ?? "any artist", titledAnyArtist.Count, results.Count, request.SearchedAlbum ?? "any album");
             ReportAs(titledAnyArtist, request);
             return titledAnyArtist;
+        }
+
+        // Deezer files a release under one of its credited artists, so Till West's "Same Man", shared with DJ Delicious,
+        // comes back as "DJ Delicious - Same Man". Lidarr rejects that as "Unknown Artist", and because the tier returned
+        // a result, the later tiers that would find Till West's own release never run. An album search result that is
+        // titled like the searched album and credits the searched artist goes out under that artist's name. Artist
+        // searches are left alone, so another artist's album is never offered as one of the searched artist's.
+        private void CreditSearchedArtist(IList<DeezerGwAlbum> results, DeezerSearchRequest request)
+        {
+            if (request.SearchedArtist == null || request.SearchedAlbum == null || request.ReportArtistAs != null)
+                return;
+
+            foreach (var result in results)
+            {
+                if (DeezerResultFilter.IsMainArtist(result, request.SearchedArtist))
+                    continue;
+
+                Logger?.Debug("Reporting Deezer album '{0}' by '{1}' as by '{2}', who is credited on it", result.AlbumTitle, result.ArtistName, request.SearchedArtist);
+                result.ArtistName = request.SearchedArtist;
+            }
         }
 
         private void ReportAs(IList<DeezerGwAlbum> results, DeezerSearchRequest request)
