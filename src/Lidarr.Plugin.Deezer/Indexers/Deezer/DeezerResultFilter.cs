@@ -57,6 +57,21 @@ namespace NzbDrone.Core.Indexers.Deezer
             return tracks * 2 >= minTrackCount.Value;
         }
 
+        // The other direction, for singles and EPs: Deezer lists the album under the title track's name too. A result
+        // with more than twice the tracks of the single's longest MusicBrainz release is that album; Lidarr would grab it
+        // and import it over the album.
+        public static bool HasFewEnoughTracks(DeezerGwAlbum album, int? maxTrackCount)
+        {
+            if (maxTrackCount is not > 0 ||
+                !int.TryParse(album.TrackCount, NumberStyles.Integer, CultureInfo.InvariantCulture, out var tracks) ||
+                tracks <= 0)
+            {
+                return true;
+            }
+
+            return tracks <= maxTrackCount.Value * 2;
+        }
+
         private static string StripTitleExtras(string title)
         {
             if (string.IsNullOrWhiteSpace(title))

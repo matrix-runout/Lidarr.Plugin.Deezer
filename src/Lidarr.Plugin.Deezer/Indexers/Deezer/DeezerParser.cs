@@ -90,10 +90,10 @@ namespace NzbDrone.Core.Indexers.Deezer
                 ? byArtist
                 : byArtist.Where(r => DeezerResultFilter.IsTitled(r, request.SearchedAlbum)).ToList();
 
-            var matching = titled.Where(r => DeezerResultFilter.HasEnoughTracks(r, request.MinTrackCount)).ToList();
+            var matching = titled.Where(r => HasPlausibleTrackCount(r, request)).ToList();
 
             if (matching.Count < titled.Count)
-                Logger?.Debug("Skipping {0} Deezer results titled '{1}' with fewer than half of the {2} tracks of its shortest MusicBrainz release: {3}", titled.Count - matching.Count, request.SearchedAlbum, request.MinTrackCount, string.Join(", ", titled.Except(matching).Select(r => $"'{r.AlbumTitle}' ({r.TrackCount} tracks)")));
+                Logger?.Debug("Skipping {0} Deezer results titled '{1}' with under half the tracks of its shortest MusicBrainz release ({2}) or, for a single or EP, over twice those of its longest ({3}): {4}", titled.Count - matching.Count, request.SearchedAlbum, request.MinTrackCount, request.MaxTrackCount, string.Join(", ", titled.Except(matching).Select(r => $"'{r.AlbumTitle}' ({r.TrackCount} tracks)")));
 
             if (matching.Count > 0 || !request.IsFallback)
             {
@@ -118,12 +118,18 @@ namespace NzbDrone.Core.Indexers.Deezer
             // like the album. For an artist search that is everything.
             var titledAnyArtist = results
                 .Where(r => request.SearchedAlbum == null || DeezerResultFilter.IsTitled(r, request.SearchedAlbum))
-                .Where(r => DeezerResultFilter.HasEnoughTracks(r, request.MinTrackCount))
+                .Where(r => HasPlausibleTrackCount(r, request))
                 .ToList();
 
             Logger?.Debug("No Deezer results credited to '{0}'; keeping the {1} of {2} titled '{3}'", request.SearchedArtist ?? "any artist", titledAnyArtist.Count, results.Count, request.SearchedAlbum ?? "any album");
             ReportAs(titledAnyArtist, request);
             return titledAnyArtist;
+        }
+
+        private static bool HasPlausibleTrackCount(DeezerGwAlbum result, DeezerSearchRequest request)
+        {
+            return DeezerResultFilter.HasEnoughTracks(result, request.MinTrackCount) &&
+                   DeezerResultFilter.HasFewEnoughTracks(result, request.MaxTrackCount);
         }
 
         // Deezer files a release under one of its credited artists, so Till West's "Same Man", shared with DJ Delicious,

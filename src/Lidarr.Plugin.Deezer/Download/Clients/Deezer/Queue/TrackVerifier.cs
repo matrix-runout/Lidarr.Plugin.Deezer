@@ -36,7 +36,8 @@ namespace NzbDrone.Core.Download.Clients.Deezer.Queue
 
         private static readonly TimeSpan PreviewLength = TimeSpan.FromSeconds(30);
 
-        public static VerifiedTrack Verify(string path, int expectedSeconds, Bitrate requested, bool fallbackAllowed)
+        // musicBrainzSeconds is the length of the matching track on the album's MusicBrainz release, when Lidarr knows it
+        public static VerifiedTrack Verify(string path, int expectedSeconds, Bitrate requested, bool fallbackAllowed, int? musicBrainzSeconds = null)
         {
             var isFlac = DetectFormat(path);
 
@@ -47,7 +48,7 @@ namespace NzbDrone.Core.Download.Clients.Deezer.Queue
             if (duration <= TimeSpan.Zero)
                 throw new TrackVerificationException($"{Path.GetFileName(path)} has no audio.");
 
-            CheckDuration(path, duration, expectedSeconds);
+            CheckDuration(path, duration, expectedSeconds, musicBrainzSeconds);
 
             return new VerifiedTrack(isFlac ? Bitrate.FLAC : GetMp3Bitrate(kbps), duration);
         }
@@ -97,20 +98,32 @@ namespace NzbDrone.Core.Download.Clients.Deezer.Queue
             }
         }
 
-        private static void CheckDuration(string path, TimeSpan actual, int expectedSeconds)
+        private static void CheckDuration(string path, TimeSpan actual, int expectedSeconds, int? musicBrainzSeconds)
         {
             // Deezer leaves the duration out for some tracks; there is nothing to compare against
-            if (expectedSeconds <= 0)
-                return;
-
-            var expected = TimeSpan.FromSeconds(expectedSeconds);
-            if (actual >= expected * MinimumDurationRatio || expected - actual <= DurationSlack)
+            if (expectedSeconds <= 0 || IsLongEnough(actual, expectedSeconds))
                 return;
 
             var isPreview = (actual - PreviewLength).Duration() <= TimeSpan.FromSeconds(1);
+
+            // Deezer's listed duration is sometimes wrong: every track of "Best Of Moody Recordings, Vol. 1" is listed
+            // about 1.6 times its real length ("So Real" at 806 seconds; the file and MusicBrainz both say 486). A file
+            // as long as the MusicBrainz track is complete. A preview is still rejected unless the track itself is that short.
+            if (musicBrainzSeconds > 0 && IsLongEnough(actual, musicBrainzSeconds.Value) &&
+                (!isPreview || musicBrainzSeconds.Value <= PreviewLength.TotalSeconds + 1))
+            {
+                return;
+            }
+
             var reason = isPreview ? "Deezer likely served a 30-second preview" : "the track is incomplete";
 
             throw new TrackVerificationException($"{Path.GetFileName(path)} is {actual.TotalSeconds:0} seconds long but Deezer lists it at {expectedSeconds} seconds; {reason}.");
+        }
+
+        private static bool IsLongEnough(TimeSpan actual, int expectedSeconds)
+        {
+            var expected = TimeSpan.FromSeconds(expectedSeconds);
+            return actual >= expected * MinimumDurationRatio || expected - actual <= DurationSlack;
         }
     }
 }

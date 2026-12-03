@@ -27,6 +27,7 @@ namespace NzbDrone.Core.Download.Clients.Deezer.Queue
         public int AlbumId { get; set; }
         public MusicBrainzIds MusicBrainzIds { get; set; }
         public string[] RecordingIds { get; set; }
+        public int[] RecordingSeconds { get; set; }
     }
 
     // The queue used to live only in memory, so every restart, including the one after installing or updating any
