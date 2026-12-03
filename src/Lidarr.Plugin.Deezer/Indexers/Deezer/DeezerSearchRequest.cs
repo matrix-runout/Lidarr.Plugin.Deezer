@@ -23,6 +23,9 @@ namespace NzbDrone.Core.Indexers.Deezer
         // track count of the album's shortest MusicBrainz release; null when unknown or for artist searches
         public int? MinTrackCount { get; }
 
+        // track count of the longest MusicBrainz release, set only when searching a single or EP
+        public int? MaxTrackCount { get; init; }
+
         // the last tier; it never comes back empty just because nothing was credited to the artist
         public bool IsFallback { get; }
 

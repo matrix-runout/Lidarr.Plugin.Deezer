@@ -153,5 +153,25 @@ namespace Lidarr.Plugin.Deezer.Test
         {
             TrackVerifier.Verify(Fixture("sine-3s.flac"), 2, Bitrate.FLAC, false).IsFlac.ShouldBeTrue();
         }
+
+        [Fact]
+        public void AFileAsLongAsTheMusicBrainzTrackPassesWhenDeezersDurationIsWrong()
+        {
+            // "Best Of Moody Recordings, Vol. 1": Deezer lists "So Real" at 806 seconds, the file and MusicBrainz say 486
+            TrackVerifier.Verify(Fixture("sine-3s.flac"), 200, Bitrate.FLAC, false, musicBrainzSeconds: 3).IsFlac.ShouldBeTrue();
+        }
+
+        [Fact]
+        public void AFileShorterThanBothDeezerAndMusicBrainzFails()
+        {
+            Should.Throw<TrackVerificationException>(() => TrackVerifier.Verify(Fixture("sine-3s.flac"), 200, Bitrate.FLAC, false, musicBrainzSeconds: 180))
+                .Message.ShouldContain("incomplete");
+        }
+
+        [Fact]
+        public void AnUnknownMusicBrainzLengthChangesNothing()
+        {
+            Should.Throw<TrackVerificationException>(() => TrackVerifier.Verify(Fixture("sine-3s.flac"), 200, Bitrate.FLAC, false, musicBrainzSeconds: 0));
+        }
     }
 }

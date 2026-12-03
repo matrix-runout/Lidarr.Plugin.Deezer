@@ -78,10 +78,11 @@ namespace NzbDrone.Core.Indexers.Deezer
             var artist = searchCriteria.ArtistQuery;
             var title = searchCriteria.AlbumTitle;
             var minTrackCount = GetMinTrackCount(searchCriteria);
+            var maxTrackCount = GetMaxTrackCount(searchCriteria);
             var album = searchCriteria.Albums is { Count: 1 } ? searchCriteria.Albums[0] : null;
 
-            chain.AddTier(GetRequests($"artist:\"{artist}\" album:\"{searchCriteria.AlbumQuery}\"", artist, title, minTrackCount));
-            chain.AddTier(GetRequests($"{artist} {searchCriteria.AlbumQuery}", artist, title, minTrackCount));
+            chain.AddTier(GetRequests($"artist:\"{artist}\" album:\"{searchCriteria.AlbumQuery}\"", artist, title, minTrackCount, maxTrackCount: maxTrackCount));
+            chain.AddTier(GetRequests($"{artist} {searchCriteria.AlbumQuery}", artist, title, minTrackCount, maxTrackCount: maxTrackCount));
 
             // the titles of the album's other MusicBrainz releases, which often match Deezer's spelling of it
             var alternateTitles = GetAlternateTitles(album, title);
@@ -90,7 +91,7 @@ namespace NzbDrone.Core.Indexers.Deezer
                 chain.AddTier();
                 foreach (var alternateTitle in alternateTitles)
                 {
-                    chain.Add(GetRequests($"{artist} {alternateTitle}", artist, alternateTitle, minTrackCount, maxPages: 1, reportAlbumAs: title));
+                    chain.Add(GetRequests($"{artist} {alternateTitle}", artist, alternateTitle, minTrackCount, maxPages: 1, reportAlbumAs: title, maxTrackCount: maxTrackCount));
                 }
             }
 
@@ -105,7 +106,7 @@ namespace NzbDrone.Core.Indexers.Deezer
                 }
             }
 
-            chain.AddTier(GetRequests(searchCriteria.AlbumQuery, artist, title, minTrackCount, maxPages: 1, isFallback: true));
+            chain.AddTier(GetRequests(searchCriteria.AlbumQuery, artist, title, minTrackCount, maxPages: 1, isFallback: true, maxTrackCount: maxTrackCount));
 
             return chain;
         }
@@ -198,6 +199,37 @@ namespace NzbDrone.Core.Indexers.Deezer
             }
         }
 
+        // the longest MusicBrainz release of a searched single or EP, so the parser can skip the album Deezer lists under
+        // the same name. A search for MILEY's 2-track single "Can't Be Tamed" returned the 12-track album, which Lidarr
+        // imported over the album it already had. Null for albums, whose Deezer editions can have many bonus tracks.
+        private int? GetMaxTrackCount(AlbumSearchCriteria searchCriteria)
+        {
+            try
+            {
+                if (searchCriteria.Albums is not { Count: 1 })
+                    return null;
+
+                var album = searchCriteria.Albums[0];
+                if (!string.Equals(album.AlbumType, "Single", StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(album.AlbumType, "EP", StringComparison.OrdinalIgnoreCase))
+                {
+                    return null;
+                }
+
+                var counts = album.AlbumReleases?.Value?
+                    .Select(r => r.TrackCount)
+                    .Where(c => c > 0)
+                    .ToList();
+
+                return counts is { Count: > 0 } ? counts.Max() : null;
+            }
+            catch (Exception ex)
+            {
+                Logger?.Debug(ex, "Couldn't read the release track counts for {0}", searchCriteria);
+                return null;
+            }
+        }
+
         public IndexerPageableRequestChain GetSearchRequests(ArtistSearchCriteria searchCriteria)
         {
             var chain = new IndexerPageableRequestChain();
@@ -210,7 +242,7 @@ namespace NzbDrone.Core.Indexers.Deezer
 
         // searchedArtist, searchedAlbum and minTrackCount let the parser drop unrelated results before it looks up their
         // album pages
-        private IEnumerable<IndexerRequest> GetRequests(string searchParameters, string searchedArtist = null, string searchedAlbum = null, int? minTrackCount = null, bool isFallback = false, int maxPages = MaxPages, string reportAlbumAs = null)
+        private IEnumerable<IndexerRequest> GetRequests(string searchParameters, string searchedArtist = null, string searchedAlbum = null, int? minTrackCount = null, bool isFallback = false, int maxPages = MaxPages, string reportAlbumAs = null, int? maxTrackCount = null)
         {
             DeezerAPI.Instance?.TryUpdateToken();
 
@@ -228,7 +260,8 @@ namespace NzbDrone.Core.Indexers.Deezer
                 var url = DeezerAPI.Instance!.GetGWUrl("search.music");
                 var req = new DeezerSearchRequest(url, HttpAccept.Json, searchedArtist, searchedAlbum, minTrackCount, isFallback)
                 {
-                    ReportAlbumAs = reportAlbumAs
+                    ReportAlbumAs = reportAlbumAs,
+                    MaxTrackCount = maxTrackCount
                 };
                 req.HttpRequest.SetContent(data.ToString(Newtonsoft.Json.Formatting.None));
                 req.HttpRequest.Method = System.Net.Http.HttpMethod.Post;

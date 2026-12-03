@@ -108,6 +108,9 @@ namespace NzbDrone.Core.Download.Clients.Deezer.Queue
         private DownloadItemStatus _status;
         private (long id, long size)[] _tracks;
         private string[] _recordingIds;
+
+        // the monitored release's track lengths in seconds, in the same order as _recordingIds
+        private int[] _recordingSeconds;
         private DeezerURL _deezerUrl;
         private JToken _deezerAlbum;
         private DateTime _lastARLValidityCheck = DateTime.MinValue;
@@ -290,7 +293,7 @@ namespace NzbDrone.Core.Download.Clients.Deezer.Queue
             try
             {
                 outPath = await WriteTrack(track, outPath, settings, cancellation);
-                var verified = TrackVerifier.Verify(outPath, duration, Bitrate, settings.FallbackToLowerBitrate);
+                var verified = TrackVerifier.Verify(outPath, duration, Bitrate, settings.FallbackToLowerBitrate, GetMusicBrainzSeconds(track));
 
                 // a 128 grab can fall back up to 320; only a drop is worth reporting
                 if (TrackVerifier.Rank(verified.Bitrate) < TrackVerifier.Rank(Bitrate))
@@ -518,10 +521,14 @@ namespace NzbDrone.Core.Download.Clients.Deezer.Queue
                 };
 
                 // ordered across discs so they line up with Deezer's album track order
-                _recordingIds = monitoredRelease?.Tracks?.Value?
+                var tracks = monitoredRelease?.Tracks?.Value?
                     .OrderBy(t => t.AbsoluteTrackNumber)
-                    .Select(t => t.ForeignRecordingId)
                     .ToArray();
+
+                _recordingIds = tracks?.Select(t => t.ForeignRecordingId).ToArray();
+
+                // Lidarr keeps track lengths in milliseconds
+                _recordingSeconds = tracks?.Select(t => t.Duration / 1000).ToArray();
             }
             catch (Exception)
             {
@@ -580,6 +587,7 @@ namespace NzbDrone.Core.Download.Clients.Deezer.Queue
             AlbumId = AlbumId,
             MusicBrainzIds = MusicBrainzIds,
             RecordingIds = _recordingIds,
+            RecordingSeconds = _recordingSeconds,
         };
 
         // A download that was queued or running when Lidarr stopped starts again from the first track, under the same
@@ -604,6 +612,7 @@ namespace NzbDrone.Core.Download.Clients.Deezer.Queue
                 AlbumId = saved.AlbumId,
                 MusicBrainzIds = saved.MusicBrainzIds ?? new MusicBrainzIds(),
                 _recordingIds = saved.RecordingIds,
+                _recordingSeconds = saved.RecordingSeconds,
                 _deezerUrl = new DeezerURL(saved.DeezerUrl, EntityType.Album, saved.DeezerAlbumId),
             };
 
@@ -613,6 +622,19 @@ namespace NzbDrone.Core.Download.Clients.Deezer.Queue
 
             return item;
         }
+
+        // the MusicBrainz length of the track at the same position, when the monitored release has Deezer's track count;
+        // TrackVerifier uses it when Deezer's own listed duration is wrong
+        internal static int? GetMusicBrainzSeconds((long id, long size)[] deezerTracks, int[] recordingSeconds, long trackId)
+        {
+            if (deezerTracks == null || recordingSeconds == null || recordingSeconds.Length != deezerTracks.Length)
+                return null;
+
+            var index = Array.FindIndex(deezerTracks, t => t.id == trackId);
+            return index >= 0 && recordingSeconds[index] > 0 ? recordingSeconds[index] : null;
+        }
+
+        private int? GetMusicBrainzSeconds(long trackId) => GetMusicBrainzSeconds(_tracks, _recordingSeconds, trackId);
 
         private MusicBrainzIds GetMusicBrainzIdsForTrack(long trackId)
         {
