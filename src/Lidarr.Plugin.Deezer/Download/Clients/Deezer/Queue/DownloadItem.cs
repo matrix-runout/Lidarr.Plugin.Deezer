@@ -228,22 +228,36 @@ namespace NzbDrone.Core.Download.Clients.Deezer.Queue
             return $"All {trackCount} tracks downloaded, but the download folder has {present} of the {trackCount} track files, so Lidarr would import an incomplete album.";
         }
 
-        // Track numbers restart on each disc, so "%track% - %title%" can name two tracks the same, such as an "Intro" on
-        // two discs. The second used to overwrite the first, and Lidarr failed the import with a track missing. Only the
-        // later track is renamed, so single-disc albums keep their names. Compared without case, because Windows and macOS
-        // file systems treat names that differ only in case as the same file.
-        internal static string ClaimFileName(ISet<string> claimed, string name, int disc)
+        // the name of a track's file and its .lrc, without the extension
+        internal static string BuildFileName(JToken page, JToken albumPage, string ext, ISet<string> claimed)
+        {
+            var disc = ParseDisc(page["DATA"]?["DISK_NUMBER"]);
+            var name = MetadataUtilities.GetFilledTemplate("%track% - %title%", ext, page, albumPage);
+
+            return ClaimFileName(claimed, AddDiscNumber(name, disc, IsMultiDisc(albumPage, disc)));
+        }
+
+        // Track numbers restart on each disc, so on a multi-disc album every track number gets the disc number in front:
+        // "101 - Intro" and "201 - Intro". Lidarr reads a three-digit number the same way when a file has no track tag.
+        // Single-disc albums keep "01 - Intro".
+        internal static string AddDiscNumber(string name, int disc, bool multiDisc) =>
+            multiDisc ? $"{disc.ToString(CultureInfo.InvariantCulture)}{name}" : name;
+
+        // a track on disc 2 or later is enough, in case the album's song list is incomplete or has no disc numbers
+        internal static bool IsMultiDisc(JToken albumPage, int disc) =>
+            disc > 1 || ((albumPage?["SONGS"] as JObject)?["data"] as JArray)?.Any(s => ParseDisc(s["DISK_NUMBER"]) > 1) == true;
+
+        // Two tracks with the same name would overwrite each other, and Lidarr would fail the import with a track missing.
+        // Compared without case, because Windows and macOS file systems treat names that differ only in case as the same file.
+        // The number goes in front, because Lidarr gives a track every lyric file whose name starts with the track's file name.
+        internal static string ClaimFileName(ISet<string> claimed, string name)
         {
             if (claimed.Add(name))
                 return name;
 
-            var withDisc = $"{disc}-{name}";
-            if (claimed.Add(withDisc))
-                return withDisc;
-
             for (var n = 2; ; n++)
             {
-                var numbered = $"{withDisc} ({n})";
+                var numbered = $"{n}-{name}";
                 if (claimed.Add(numbered))
                     return numbered;
             }
@@ -282,7 +296,7 @@ namespace NzbDrone.Core.Download.Clients.Deezer.Queue
             // one folder per requested quality, so a failed FLAC attempt never shares a folder with a later MP3 grab of the same album
             var albumFolder = $"%albumartist%/%album% [{GetQualityLabel(Bitrate)}]/";
             var outDir = Path.Combine(settings.DownloadPath, MetadataUtilities.GetFilledTemplate(albumFolder, ext, page, _deezerAlbum));
-            var fileName = ClaimFileName(_claimedFileNames, MetadataUtilities.GetFilledTemplate("%track% - %title%", ext, page, _deezerAlbum), ParseDisc(page["DATA"]?["DISK_NUMBER"]));
+            var fileName = BuildFileName(page, _deezerAlbum, ext, _claimedFileNames);
             var outPath = Path.Combine(outDir, $"{fileName}.{ext}");
             outDir = Path.GetDirectoryName(outPath)!;
 
