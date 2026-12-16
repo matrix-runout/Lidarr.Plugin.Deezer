@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using DeezNET.Data;
 using Newtonsoft.Json.Linq;
 using NzbDrone.Core.Download.Clients.Deezer.Queue;
@@ -42,41 +43,110 @@ namespace Lidarr.Plugin.Deezer.Test
             DownloadItem.HasSyncedLines(lyrics).ShouldBeTrue();
         }
 
-        [Fact]
-        public void FirstTrackKeepsItsName()
+        // shaped like Deezer's deezer.pageAlbum response, which sends disc numbers as strings
+        private static JObject AlbumWithDiscs(params string[] discs) => new()
         {
-            var claimed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            ["SONGS"] = new JObject { ["data"] = new JArray(discs.Select(d => new JObject { ["DISK_NUMBER"] = d })) },
+        };
 
-            DownloadItem.ClaimFileName(claimed, "01 - Intro", 1).ShouldBe("01 - Intro");
-            DownloadItem.ClaimFileName(claimed, "02 - Outro", 1).ShouldBe("02 - Outro");
+        private static JObject TrackPage(string disc, string track, string title) => new()
+        {
+            ["DATA"] = new JObject
+            {
+                ["SNG_TITLE"] = title,
+                ["ALB_TITLE"] = "Album",
+                ["ART_NAME"] = "Artist",
+                ["ARTISTS"] = new JArray(new JObject { ["ART_NAME"] = "Artist" }),
+                ["TRACK_NUMBER"] = track,
+                ["DISK_NUMBER"] = disc,
+            },
+        };
+
+        private static JObject AlbumPage(params string[] discs)
+        {
+            var album = AlbumWithDiscs(discs);
+            album["SONGS"]!["total"] = discs.Length;
+            album["DATA"] = new JObject { ["ART_NAME"] = "Artist", ["ARTISTS"] = new JArray(new JObject { ["ART_NAME"] = "Artist" }) };
+            return album;
         }
 
         [Fact]
-        public void SameNameOnAnotherDiscGetsTheDiscNumber()
+        public void BuildsNamesFromDeezersPages()
         {
             var claimed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            DownloadItem.ClaimFileName(claimed, "01 - Intro", 1);
+            var album = AlbumPage("1", "1", "2", "2");
 
-            DownloadItem.ClaimFileName(claimed, "01 - Intro", 2).ShouldBe("2-01 - Intro");
+            DownloadItem.BuildFileName(TrackPage("1", "1", "Intro"), album, "flac", claimed).ShouldBe("101 - Intro");
+            DownloadItem.BuildFileName(TrackPage("1", "2", "Song"), album, "flac", claimed).ShouldBe("102 - Song");
+            DownloadItem.BuildFileName(TrackPage("2", "1", "Intro"), album, "flac", claimed).ShouldBe("201 - Intro");
+            DownloadItem.BuildFileName(TrackPage("2", "12", "Outro"), album, "flac", claimed).ShouldBe("212 - Outro");
         }
 
         [Fact]
-        public void NamesDifferingOnlyInCaseCollide()
+        public void BuildsSingleDiscNamesWithoutTheDisc()
         {
-            // one file on Windows and macOS
             var claimed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            DownloadItem.ClaimFileName(claimed, "01 - Intro", 1);
 
-            DownloadItem.ClaimFileName(claimed, "01 - INTRO", 2).ShouldBe("2-01 - INTRO");
+            DownloadItem.BuildFileName(TrackPage("1", "1", "Intro"), AlbumPage("1", "1"), "flac", claimed).ShouldBe("01 - Intro");
         }
 
         [Fact]
-        public void StillCollidingNamesAreNumbered()
+        public void SingleDiscTracksKeepTheirNames()
         {
-            var claimed = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "01 - Intro", "2-01 - Intro" };
+            var album = AlbumWithDiscs("1", "1");
 
-            DownloadItem.ClaimFileName(claimed, "01 - Intro", 2).ShouldBe("2-01 - Intro (2)");
-            DownloadItem.ClaimFileName(claimed, "01 - Intro", 2).ShouldBe("2-01 - Intro (3)");
+            DownloadItem.AddDiscNumber("01 - Intro", 1, DownloadItem.IsMultiDisc(album, 1)).ShouldBe("01 - Intro");
+        }
+
+        [Fact]
+        public void EveryTrackOnAMultiDiscAlbumGetsTheDiscNumber()
+        {
+            // Slayyyter's two-disc edition had both of these as track 01 in one folder
+            var album = AlbumWithDiscs("1", "2");
+
+            DownloadItem.AddDiscNumber("01 - brand new chanel$", 1, DownloadItem.IsMultiDisc(album, 1)).ShouldBe("101 - brand new chanel$");
+            DownloadItem.AddDiscNumber("01 - DANCE...", 2, DownloadItem.IsMultiDisc(album, 2)).ShouldBe("201 - DANCE...");
+        }
+
+        [Fact]
+        public void DiscTenAndLaterKeepTheWholeDiscNumber()
+        {
+            DownloadItem.AddDiscNumber("01 - Intro", 10, true).ShouldBe("1001 - Intro");
+        }
+
+        [Fact]
+        public void MissingDiscNumbersCountAsOneDisc()
+        {
+            DownloadItem.IsMultiDisc(null, 1).ShouldBeFalse();
+            DownloadItem.IsMultiDisc(new JObject(), 1).ShouldBeFalse();
+            DownloadItem.IsMultiDisc(new JObject { ["SONGS"] = new JArray() }, 1).ShouldBeFalse();
+            DownloadItem.IsMultiDisc(AlbumWithDiscs("", "0", null), 1).ShouldBeFalse();
+        }
+
+        [Fact]
+        public void ALaterDiscCountsWithoutTheSongList()
+        {
+            DownloadItem.IsMultiDisc(new JObject(), 2).ShouldBeTrue();
+        }
+
+        [Fact]
+        public void DifferentNamesAreKept()
+        {
+            var claimed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            DownloadItem.ClaimFileName(claimed, "101 - Intro").ShouldBe("101 - Intro");
+            DownloadItem.ClaimFileName(claimed, "201 - Intro").ShouldBe("201 - Intro");
+        }
+
+        [Fact]
+        public void RepeatedNamesAreNumbered()
+        {
+            // names that differ only in case are one file on Windows and macOS
+            var claimed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            DownloadItem.ClaimFileName(claimed, "01 - Intro").ShouldBe("01 - Intro");
+            DownloadItem.ClaimFileName(claimed, "01 - INTRO").ShouldBe("2-01 - INTRO");
+            DownloadItem.ClaimFileName(claimed, "01 - Intro").ShouldBe("3-01 - Intro");
         }
 
         [Theory]
