@@ -3,75 +3,10 @@ This plugin provides a Deezer indexer and downloader client for Lidarr using dir
 
 ### ⚠️ WARNING: Deezer seems to be cracking down on downloading tools and this wasn't designed super well for that, I've made minor changes to try to improve it, but there's still no guarantee you won't be limited or banned. ⚠️
 
-## About this fork
-This is a fork of [TrevTV/Lidarr.Plugin.Deezer](https://github.com/TrevTV/Lidarr.Plugin.Deezer). The upstream plugin's last release was 10.1.0.18 in November 2025, and its maintainer isn't merging pull requests. This fork fixes problems that cost users their ARLs or left them with failed downloads, and protects the ARL in Lidarr's interface.
-
-The main differences from upstream:
-- **ARL protection:** Lidarr masks the ARL in its interface and API, and a Saved ARL field shows only its last four characters.
-- **Gentler on your account:** the plugin paces track downloads and search lookups, stops an album as soon as Deezer rejects the ARL, and no longer retries a dead session without limit.
-- **Fewer failed grabs:** search results only offer FLAC or MP3 320 when every track on the album is available at that quality.
-- **Problems you can see:** failed downloads appear in Activity so Lidarr can search again, and **System** > **Status** reports a dead ARL or a Deezer edition missing from MusicBrainz.
-- **MusicBrainz tagging:** downloaded files carry the release, artist, and recording IDs Lidarr matched, which helps imports.
-- **Maintained dependencies:** the plugin builds [a maintained fork of DeezNET](https://github.com/matrix-runout/DeezNET) from source, and Dependabot, CodeQL, and signed build provenance cover both projects.
-
-You can't install this fork alongside TrevTV's plugin. See [Switching from another Deezer plugin](#switching-from-another-deezer-plugin).
-
-## Installation
-This requires Lidarr 3.1.6.5078 or later. Plugin support reached the `master` branch in [3.1.6.5079](https://github.com/Lidarr/Lidarr/releases/tag/v3.1.6.5079), so any current release works. Lidarr 4.x needs 4.0.0.5222 or later.
-
-Each version has two releases: one with `Lidarr.Plugin.Deezer.net8.0.zip` for Lidarr 3.x, and one tagged `-net10.0` with `Lidarr.Plugin.Deezer.net10.0.zip` for Lidarr 4.x. Lidarr installs the one for its own .NET version and skips a release whose **Minimum Lidarr Version** is newer than itself. On an older Lidarr, it installs the newest release that still supports it.
-
-My docker-compose is set up like the following.
-```yml
-  lidarr:
-    image: ghcr.io/hotio/lidarr:release
-    container_name: lidarr
-    environment:
-      - PUID:100
-      - PGID:1001
-      - TZ:Etc/UTC
-    volumes:
-      - /path/to/config/:/config
-      - /path/to/downloads/:/downloads
-      - /path/to/music:/music
-    ports:
-      - 8686:8686
-    restart: unless-stopped
-```
-
-1. In Lidarr, go to `System -> Plugins`, paste `https://github.com/matrix-runout/Lidarr.Plugin.Deezer` into the GitHub URL box, and press Install.
-2. Go into the Indexer settings and press Add. In the modal, choose `Deezer` (under Other at the bottom).
-3. Paste your Deezer ARL into the ARL box and press Save. It will load for a while as it makes several calls to Deezer. After saving, the ARL is masked, and the Saved ARL field shows its last four characters so you can compare it with a new one.
-4. Go into the Download Client settings and press Add. In the modal, choose `Deezer` (under Other at the bottom).
-5. Put the path you want to download tracks to and fill out the other settings to your choosing.
-   - If you want `.lrc` files to be saved, go into the Media Management settings and enable Import Extra Files and add `lrc` to the list.
-6. Go into the Profile settings and find the Delay Profiles. On each (by default there is only one), click the wrench on the right and toggle Deezer on.
-7. Optional: To prevent Lidarr from downloading all track files into the base artist folder rather than into their own separate album folder, go into the Media Management settings and enable Rename Tracks. You can change the formats to your liking, but it helps to let each album have their own folder.
-
-## Switching from another Deezer plugin
-Only one copy of a Deezer plugin can be installed. Two copies (for example TrevTV's plugin and this fork) define the same indexer and download client, and Lidarr then fails with `Sequence contains more than one matching element` in the logs. This plugin shows a health check error on the System > Status page when it finds more than one copy.
-
-To switch from TrevTV's plugin:
-1. Back up Lidarr (System > Backup > Backup Now).
-2. In System > Plugins, uninstall the TrevTV Deezer plugin, then restart Lidarr.
-3. Install this plugin from `https://github.com/matrix-runout/Lidarr.Plugin.Deezer`, then restart Lidarr again.
-
-Your Deezer indexer and download client settings are kept in Lidarr's database, so you don't need to add them again.
-
-If you installed this fork's 10.1.0.1 release, the uninstall button can't remove it, because that build reports TrevTV as its owner. Remove its folder manually instead:
-1. Stop Lidarr.
-2. In Lidarr's `plugins` folder, delete the `Lidarr.Plugin.Deezer` folder that sits under an owner folder other than `matrix-runout` or `TrevTV`. The `plugins` folder is `/var/lib/lidarr/plugins` for a native Linux install, or `/config/plugins` in Docker.
-3. Start Lidarr and install the current release.
-
-### Installed before the move to matrix-runout?
-This fork moved to `matrix-runout/Lidarr.Plugin.Deezer` from its previous GitHub account. Lidarr keeps each plugin in a folder named after the repository owner, so the first update after the move installs into a new folder next to the old one. On its first start, the updated plugin removes the old copy and logs a warning asking you to restart Lidarr. Restart once and the duplicate is gone. Your indexer and download client settings are kept.
-
-If System > Plugins still lists Deezer twice after the restart, uninstall both, install from `https://github.com/matrix-runout/Lidarr.Plugin.Deezer`, and restart Lidarr.
-
 ## Changelog
 Each merge to `main` that changes the plugin publishes a release. Merges that only change documentation or CI configuration don't. Every release also lists its commits on the [Releases page](https://github.com/matrix-runout/Lidarr.Plugin.Deezer/releases).
 
-### Unreleased
+### 10.2.0.120
 - Files from a multi-disc album now have the disc number in front of the track number, such as `101 - Intro` and `201 - Intro`. Deezer restarts track numbers on each disc, so the download folder had two tracks numbered `01`, two numbered `02`, and so on. Single-disc albums keep names like `01 - Intro`. Let multi-disc downloads finish and import before you update, because a download that restarts after the update leaves its old files next to the new ones. The same happens if you grab an album again while files from an earlier version are still in its download folder, so import or delete those first.
 
 ### 10.2.0.113
@@ -215,6 +150,71 @@ First release of this fork. Compared with TrevTV's 10.1.0.18:
 
 **Releases**
 - Versions start at 10.2.0 so they sort above TrevTV's 10.1.0.x, and releases publish automatically instead of as drafts.
+
+## About this fork
+This is a fork of [TrevTV/Lidarr.Plugin.Deezer](https://github.com/TrevTV/Lidarr.Plugin.Deezer). The upstream plugin's last release was 10.1.0.18 in November 2025, and its maintainer isn't merging pull requests. This fork fixes problems that cost users their ARLs or left them with failed downloads, and protects the ARL in Lidarr's interface.
+
+The main differences from upstream:
+- **ARL protection:** Lidarr masks the ARL in its interface and API, and a Saved ARL field shows only its last four characters.
+- **Gentler on your account:** the plugin paces track downloads and search lookups, stops an album as soon as Deezer rejects the ARL, and no longer retries a dead session without limit.
+- **Fewer failed grabs:** search results only offer FLAC or MP3 320 when every track on the album is available at that quality.
+- **Problems you can see:** failed downloads appear in Activity so Lidarr can search again, and **System** > **Status** reports a dead ARL or a Deezer edition missing from MusicBrainz.
+- **MusicBrainz tagging:** downloaded files carry the release, artist, and recording IDs Lidarr matched, which helps imports.
+- **Maintained dependencies:** the plugin builds [a maintained fork of DeezNET](https://github.com/matrix-runout/DeezNET) from source, and Dependabot, CodeQL, and signed build provenance cover both projects.
+
+You can't install this fork alongside TrevTV's plugin. See [Switching from another Deezer plugin](#switching-from-another-deezer-plugin).
+
+## Installation
+This requires Lidarr 3.1.6.5078 or later. Plugin support reached the `master` branch in [3.1.6.5079](https://github.com/Lidarr/Lidarr/releases/tag/v3.1.6.5079), so any current release works. Lidarr 4.x needs 4.0.0.5222 or later.
+
+Each version has two releases: one with `Lidarr.Plugin.Deezer.net8.0.zip` for Lidarr 3.x, and one tagged `-net10.0` with `Lidarr.Plugin.Deezer.net10.0.zip` for Lidarr 4.x. Lidarr installs the one for its own .NET version and skips a release whose **Minimum Lidarr Version** is newer than itself. On an older Lidarr, it installs the newest release that still supports it.
+
+My docker-compose is set up like the following.
+```yml
+  lidarr:
+    image: ghcr.io/hotio/lidarr:release
+    container_name: lidarr
+    environment:
+      - PUID:100
+      - PGID:1001
+      - TZ:Etc/UTC
+    volumes:
+      - /path/to/config/:/config
+      - /path/to/downloads/:/downloads
+      - /path/to/music:/music
+    ports:
+      - 8686:8686
+    restart: unless-stopped
+```
+
+1. In Lidarr, go to `System -> Plugins`, paste `https://github.com/matrix-runout/Lidarr.Plugin.Deezer` into the GitHub URL box, and press Install.
+2. Go into the Indexer settings and press Add. In the modal, choose `Deezer` (under Other at the bottom).
+3. Paste your Deezer ARL into the ARL box and press Save. It will load for a while as it makes several calls to Deezer. After saving, the ARL is masked, and the Saved ARL field shows its last four characters so you can compare it with a new one.
+4. Go into the Download Client settings and press Add. In the modal, choose `Deezer` (under Other at the bottom).
+5. Put the path you want to download tracks to and fill out the other settings to your choosing.
+   - If you want `.lrc` files to be saved, go into the Media Management settings and enable Import Extra Files and add `lrc` to the list.
+6. Go into the Profile settings and find the Delay Profiles. On each (by default there is only one), click the wrench on the right and toggle Deezer on.
+7. Optional: To prevent Lidarr from downloading all track files into the base artist folder rather than into their own separate album folder, go into the Media Management settings and enable Rename Tracks. You can change the formats to your liking, but it helps to let each album have their own folder.
+
+## Switching from another Deezer plugin
+Only one copy of a Deezer plugin can be installed. Two copies (for example TrevTV's plugin and this fork) define the same indexer and download client, and Lidarr then fails with `Sequence contains more than one matching element` in the logs. This plugin shows a health check error on the System > Status page when it finds more than one copy.
+
+To switch from TrevTV's plugin:
+1. Back up Lidarr (System > Backup > Backup Now).
+2. In System > Plugins, uninstall the TrevTV Deezer plugin, then restart Lidarr.
+3. Install this plugin from `https://github.com/matrix-runout/Lidarr.Plugin.Deezer`, then restart Lidarr again.
+
+Your Deezer indexer and download client settings are kept in Lidarr's database, so you don't need to add them again.
+
+If you installed this fork's 10.1.0.1 release, the uninstall button can't remove it, because that build reports TrevTV as its owner. Remove its folder manually instead:
+1. Stop Lidarr.
+2. In Lidarr's `plugins` folder, delete the `Lidarr.Plugin.Deezer` folder that sits under an owner folder other than `matrix-runout` or `TrevTV`. The `plugins` folder is `/var/lib/lidarr/plugins` for a native Linux install, or `/config/plugins` in Docker.
+3. Start Lidarr and install the current release.
+
+### Installed before the move to matrix-runout?
+This fork moved to `matrix-runout/Lidarr.Plugin.Deezer` from its previous GitHub account. Lidarr keeps each plugin in a folder named after the repository owner, so the first update after the move installs into a new folder next to the old one. On its first start, the updated plugin removes the old copy and logs a warning asking you to restart Lidarr. Restart once and the duplicate is gone. Your indexer and download client settings are kept.
+
+If System > Plugins still lists Deezer twice after the restart, uninstall both, install from `https://github.com/matrix-runout/Lidarr.Plugin.Deezer`, and restart Lidarr.
 
 ## Licensing
 All of these libraries have been merged into the final plugin assembly due to (what I believe is) a bug in Lidarr's plugin system.
