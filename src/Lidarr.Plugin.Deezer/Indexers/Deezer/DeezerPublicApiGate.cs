@@ -80,7 +80,8 @@ namespace NzbDrone.Core.Indexers.Deezer
             if (error == null || error.Type == JTokenType.Null)
             {
                 // an album has a numeric id and a title; any other object is some other service's answer
-                return json["id"]?.Type != JTokenType.Integer || json["title"]?.Type != JTokenType.String;
+                // (Json.NET reads a title that looks like a timestamp as a date)
+                return json["id"]?.Type != JTokenType.Integer || json["title"]?.Type is not (JTokenType.String or JTokenType.Date);
             }
 
             var code = error.Type == JTokenType.Object ? error["code"] : null;

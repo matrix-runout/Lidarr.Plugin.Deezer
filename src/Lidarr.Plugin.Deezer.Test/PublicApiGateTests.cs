@@ -35,6 +35,7 @@ namespace Lidarr.Plugin.Deezer.Test
         [Theory]
         [InlineData(HttpStatusCode.OK, Album)]
         [InlineData(HttpStatusCode.OK, NoData)]
+        [InlineData(HttpStatusCode.OK, @"{""id"":6892476,""title"":""2020-01-01T00:00:00Z""}")]
         public void AnAlbumOrAnUnknownBarcodeIsNotARefusal(HttpStatusCode status, string content)
         {
             DeezerPublicApiGate.IsRefusal(status, content).ShouldBeFalse();
