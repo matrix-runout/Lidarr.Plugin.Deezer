@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using NLog;
 using NzbDrone.Common.Cache;
 using NzbDrone.Common.Http;
@@ -46,6 +47,17 @@ namespace NzbDrone.Core.Indexers.Deezer
                 Settings = Settings,
                 Logger = _logger
             };
+        }
+
+        // a barcode lookup goes to Deezer's public api, which must never fail the search or pause the indexer
+        protected override Task<IndexerResponse> FetchIndexerResponse(IndexerRequest request)
+        {
+            if (request is DeezerSearchRequest { IsBarcodeLookup: true })
+            {
+                return DeezerPublicApiGate.Default.Fetch(request, () => base.FetchIndexerResponse(request), _logger);
+            }
+
+            return base.FetchIndexerResponse(request);
         }
 
         public override IParseIndexerResponse GetParser()
