@@ -34,7 +34,7 @@ Each merge to `main` that changes the plugin publishes a release. Merges that on
 - Includes DeezNET 1.2.7, built from `matrix-runout/DeezNET`, where DeezNET moved. Its MusicBrainz user agent now links to the new address.
 
 ### 10.2.0.98
-- The repository moved to `matrix-runout/Lidarr.Plugin.Deezer`. Lidarr installs this update into a new plugin folder, so the plugin removes the copy under the previous owner on its first start and logs a warning asking you to restart Lidarr. After the restart, one copy loads. See [Installed before the move to matrix-runout?](docs/switching.md#installed-before-the-move-to-matrix-runout).
+- The repository moved to `matrix-runout/Lidarr.Plugin.Deezer`. Lidarr installs this update into a new plugin folder, so the plugin removes the copy under the previous owner on its first start and logs a warning asking you to restart Lidarr. After the restart, one copy loads. See [Installed before the move to matrix-runout?](switching.md#installed-before-the-move-to-matrix-runout).
 
 ### 10.2.0.73
 - A track whose Deezer release date is 0000-00-00 now downloads. Before, building its file name threw an error and the track failed to download.

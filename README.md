@@ -6,7 +6,7 @@ This plugin provides a Deezer indexer and downloader client for Lidarr using dir
 ## Documentation
 - [Installation](docs/installation.md): Lidarr versions, which release Lidarr installs, and setup steps.
 - [Switching from another Deezer plugin](docs/switching.md): moving from TrevTV's plugin, and removing a duplicate copy.
-- [Changelog](CHANGELOG.md): what changed in each release.
+- [Changelog](docs/changelog.md): what changed in each release.
 
 ## About this fork
 This is a fork of [TrevTV/Lidarr.Plugin.Deezer](https://github.com/TrevTV/Lidarr.Plugin.Deezer). The upstream plugin's last release was 10.1.0.18 in November 2025, and its maintainer isn't merging pull requests. This fork fixes problems that cost users their ARLs or left them with failed downloads, and protects the ARL in Lidarr's interface.
