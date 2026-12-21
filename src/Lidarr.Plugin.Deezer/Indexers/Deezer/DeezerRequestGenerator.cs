@@ -25,6 +25,11 @@ namespace NzbDrone.Core.Indexers.Deezer
         // reads a release group's barcodes; MusicBrainzBarcodes.GetBarcodes when unset
         public Func<string, IList<string>> BarcodeSource { get; set; }
 
+        // skips the barcode tier while Deezer's public api is refusing lookups
+        public DeezerPublicApiGate PublicApi { get; set; } = DeezerPublicApiGate.Default;
+
+        public static readonly TimeSpan BarcodeLookupTimeout = TimeSpan.FromSeconds(15);
+
         public virtual IndexerPageableRequestChain GetRecentRequests()
         {
             var pageableRequests = new IndexerPageableRequestChain();
@@ -97,7 +102,7 @@ namespace NzbDrone.Core.Indexers.Deezer
 
             // the album's barcodes; each lookup is its own pageable request, since Lidarr stops paging a request at the
             // first page that isn't full
-            if (!string.IsNullOrWhiteSpace(album?.ForeignAlbumId))
+            if (!string.IsNullOrWhiteSpace(album?.ForeignAlbumId) && !PublicApi.IsPaused)
             {
                 chain.AddTier();
                 for (var i = 0; i < MaxBarcodeLookups; i++)
@@ -137,9 +142,14 @@ namespace NzbDrone.Core.Indexers.Deezer
         }
 
         // runs only when Lidarr reaches the barcode tier: the first slot asks MusicBrainz for the barcodes, and every
-        // slot past the last barcode yields nothing
+        // slot past the last barcode yields nothing. So does every slot after the public api refuses a lookup.
         private IEnumerable<IndexerRequest> GetBarcodeRequest(int index, string releaseGroupId, string artist, string title)
         {
+            if (PublicApi.IsPaused)
+            {
+                yield break;
+            }
+
             _barcodeForms ??= LoadBarcodeForms(releaseGroupId, title);
             if (index >= _barcodeForms.Count)
             {
@@ -147,12 +157,19 @@ namespace NzbDrone.Core.Indexers.Deezer
             }
 
             var url = DeezerAPI.Instance!.GetPublicUrl($"album/upc:{_barcodeForms[index]}");
-            yield return new DeezerSearchRequest(url, HttpAccept.Json, artist, title, null, false)
+            var request = new DeezerSearchRequest(url, HttpAccept.Json, artist, title, null, false)
             {
                 IsBarcodeLookup = true,
                 ReportArtistAs = artist,
                 ReportAlbumAs = title
             };
+
+            // an error status is the gate's to judge; Lidarr's http client would throw it as an indexer failure
+            request.HttpRequest.SuppressHttpError = true;
+
+            // a public api that hangs shouldn't hold the search for Lidarr's full timeout
+            request.HttpRequest.RequestTimeout = BarcodeLookupTimeout;
+            yield return request;
         }
 
         private IList<string> LoadBarcodeForms(string releaseGroupId, string title)
