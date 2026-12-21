@@ -79,8 +79,8 @@ namespace NzbDrone.Core.Indexers.Deezer
             var error = json["error"];
             if (error == null || error.Type == JTokenType.Null)
             {
-                // an album has a numeric id; any other object is some other service's answer
-                return json["id"]?.Type != JTokenType.Integer;
+                // an album has a numeric id and a title; any other object is some other service's answer
+                return json["id"]?.Type != JTokenType.Integer || json["title"]?.Type != JTokenType.String;
             }
 
             var code = error.Type == JTokenType.Object ? error["code"] : null;
