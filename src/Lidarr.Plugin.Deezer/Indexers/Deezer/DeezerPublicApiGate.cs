@@ -42,9 +42,13 @@ namespace NzbDrone.Core.Indexers.Deezer
                 var response = await send();
                 if (IsRefusal(response.HttpResponse.StatusCode, response.Content))
                 {
+                    // the body goes no further: the parser would read any object with an id as an album
                     Pause(logger, $"HTTP {(int)response.HttpResponse.StatusCode}");
+                    return Empty(request);
                 }
 
+                // the api is answering again, so the next refusal is worth a warning
+                Interlocked.Exchange(ref _warned, 0);
                 return response;
             }
             catch (Exception ex)
@@ -75,7 +79,8 @@ namespace NzbDrone.Core.Indexers.Deezer
             var error = json["error"];
             if (error == null || error.Type == JTokenType.Null)
             {
-                return false;
+                // an album has a numeric id; any other object is some other service's answer
+                return json["id"]?.Type != JTokenType.Integer;
             }
 
             var code = error.Type == JTokenType.Object ? error["code"] : null;
@@ -86,7 +91,7 @@ namespace NzbDrone.Core.Indexers.Deezer
         {
             Interlocked.Exchange(ref _pausedUntilTicks, (Clock() + PauseDuration).Ticks);
 
-            const string message = "Deezer's public API refused a barcode lookup ({0}), so the plugin is skipping barcode lookups for an hour. Deezer is closing this API to unauthenticated callers in January 2027. Searches by artist and title aren't affected.";
+            const string message = "Deezer's public API didn't answer a barcode lookup ({0}), so the plugin is skipping barcode lookups for an hour. Searches by artist and title aren't affected. If this keeps happening: Deezer is closing this API to unauthenticated callers in January 2027.";
             if (Interlocked.Exchange(ref _warned, 1) == 0)
             {
                 logger?.Warn(message, reason);

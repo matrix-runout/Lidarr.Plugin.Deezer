@@ -28,6 +28,8 @@ namespace NzbDrone.Core.Indexers.Deezer
         // skips the barcode tier while Deezer's public api is refusing lookups
         public DeezerPublicApiGate PublicApi { get; set; } = DeezerPublicApiGate.Default;
 
+        public static readonly TimeSpan BarcodeLookupTimeout = TimeSpan.FromSeconds(15);
+
         public virtual IndexerPageableRequestChain GetRecentRequests()
         {
             var pageableRequests = new IndexerPageableRequestChain();
@@ -164,6 +166,9 @@ namespace NzbDrone.Core.Indexers.Deezer
 
             // an error status is the gate's to judge; Lidarr's http client would throw it as an indexer failure
             request.HttpRequest.SuppressHttpError = true;
+
+            // a public api that hangs shouldn't hold the search for Lidarr's full timeout
+            request.HttpRequest.RequestTimeout = BarcodeLookupTimeout;
             yield return request;
         }
 

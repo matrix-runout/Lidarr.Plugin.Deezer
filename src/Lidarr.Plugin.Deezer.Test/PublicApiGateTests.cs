@@ -54,6 +54,8 @@ namespace Lidarr.Plugin.Deezer.Test
         [InlineData(HttpStatusCode.OK, @"{""error"":{""type"":""OAuthException"",""message"":""An active access token must be used"",""code"":200}}")]
         [InlineData(HttpStatusCode.OK, @"{""error"":{""type"":""Exception"",""message"":""Quota limit exceeded"",""code"":4}}")]
         [InlineData(HttpStatusCode.OK, @"{""error"":""closed""}")]
+        [InlineData(HttpStatusCode.OK, "{}")]
+        [InlineData(HttpStatusCode.OK, @"{""id"":""req-8f3a"",""message"":""This API is closed""}")]
         public void AnythingElseIsARefusal(HttpStatusCode status, string content)
         {
             DeezerPublicApiGate.IsRefusal(status, content).ShouldBeTrue();

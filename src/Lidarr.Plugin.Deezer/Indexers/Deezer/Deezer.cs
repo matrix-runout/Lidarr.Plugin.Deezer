@@ -22,6 +22,9 @@ namespace NzbDrone.Core.Indexers.Deezer
         // search requests can page up to 30 times per tier with no other pacing; avoid hammering Deezer's endpoint
         public override TimeSpan RateLimit => TimeSpan.FromSeconds(1);
 
+        // shared by every search, so one refused barcode lookup pauses the tier for all of them
+        public DeezerPublicApiGate PublicApi { get; set; } = DeezerPublicApiGate.Default;
+
         private readonly IDeezerProxy _deezerProxy;
         private readonly IEventAggregator _eventAggregator;
 
@@ -45,7 +48,8 @@ namespace NzbDrone.Core.Indexers.Deezer
             return new DeezerRequestGenerator()
             {
                 Settings = Settings,
-                Logger = _logger
+                Logger = _logger,
+                PublicApi = PublicApi
             };
         }
 
@@ -54,7 +58,7 @@ namespace NzbDrone.Core.Indexers.Deezer
         {
             if (request is DeezerSearchRequest { IsBarcodeLookup: true })
             {
-                return DeezerPublicApiGate.Default.Fetch(request, () => base.FetchIndexerResponse(request), _logger);
+                return PublicApi.Fetch(request, () => base.FetchIndexerResponse(request), _logger);
             }
 
             return base.FetchIndexerResponse(request);
