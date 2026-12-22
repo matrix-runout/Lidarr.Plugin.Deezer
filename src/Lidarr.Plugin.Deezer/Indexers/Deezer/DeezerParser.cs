@@ -60,8 +60,19 @@ namespace NzbDrone.Core.Indexers.Deezer
                     torrentInfos.AddRange(task.Result);
             }
             
-            return torrentInfos
-                .OrderByDescending(o => o.Size)
+            return OrderReleases(torrentInfos, searchedTitle);
+        }
+
+        // Lidarr's release title parser drops parenthesised text, so "Energy (Mell Hall Remix)" parses as "Energy" and
+        // passes an album search for "Energy" like the original does. Lidarr then ranks results of one quality by size
+        // in 100 MB steps, which ties every single and most EPs, and its sort keeps tied results in the order they
+        // arrive. Largest first put the longest remix on top, where an automatic search grabbed it. Results titled
+        // like the searched album now come first, and size orders the rest as before.
+        public static IList<ReleaseInfo> OrderReleases(IEnumerable<ReleaseInfo> releases, string searchedTitle)
+        {
+            return releases
+                .OrderByDescending(o => DeezerResultFilter.IsExactTitle(o.Album, searchedTitle))
+                .ThenByDescending(o => o.Size)
                 .ToArray();
         }
 
