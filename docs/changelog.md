@@ -1,6 +1,11 @@
 # Changelog
 Each merge to `main` that changes the plugin publishes a release. Merges that only change documentation or CI configuration don't. Every release also lists its commits on the [Releases page](https://github.com/matrix-runout/Lidarr.Plugin.Deezer/releases).
 
+### 10.2.0.134
+- Album searches list the release titled like the searched album ahead of other versions of it. Lidarr's release title parser drops the part of a title in parentheses, so a search for the single `Energy` also accepted `Energy (Mell Hall Remix)` and four more remix singles. Lidarr then preferred the remixes for their size, and an automatic search could grab one instead of the original. When a search finds both the searched title and other versions, the plugin now gives the other versions an indexer priority one step lower, which Lidarr compares before size.
+- The other versions still appear in the results and you can still grab them. A search that finds only other versions leaves them at the indexer's priority. A search for a remix release by its own title, such as `Energy (Mell Hall Remix)`, treats that title as the searched one.
+- Quality, custom format score and year still come first, so a FLAC remix ranks above an MP3 copy of the original. At the same quality, a lowered result also ranks below a result from another indexer that has the same priority as Deezer.
+
 ### 10.2.0.129
 - A barcode lookup that Deezer's public API refuses no longer fails the indexer. Deezer plans to close this API to unauthenticated callers in January 2027, and the barcode search is the plugin's only use of it in searches. Before, an HTTP error or a failed connection there counted as an indexer failure, so Lidarr skipped the title-only search and paused the Deezer indexer for every other search. The plugin now treats a refused lookup as no result and carries on.
 - After a refused lookup, the plugin skips barcode lookups for an hour and writes one warning to the Lidarr log. Searches by artist and title aren't affected. A barcode lookup also gives up after 15 seconds.
