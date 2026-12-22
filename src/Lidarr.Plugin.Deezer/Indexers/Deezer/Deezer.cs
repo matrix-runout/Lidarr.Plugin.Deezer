@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using NLog;
 using NzbDrone.Common.Cache;
@@ -7,6 +8,7 @@ using NzbDrone.Core.Configuration;
 using NzbDrone.Core.Download.Clients.Deezer;
 using NzbDrone.Core.Messaging.Events;
 using NzbDrone.Core.Parser;
+using NzbDrone.Core.Parser.Model;
 using NzbDrone.Plugin.Deezer;
 using NzbDrone.Plugin.Deezer.HealthChecks;
 
@@ -62,6 +64,12 @@ namespace NzbDrone.Core.Indexers.Deezer
             }
 
             return base.FetchIndexerResponse(request);
+        }
+
+        // runs once per search, on the results of every page and request, after Lidarr sets the indexer's priority
+        protected override IList<ReleaseInfo> CleanupReleases(IEnumerable<ReleaseInfo> releases, bool isRecent = false)
+        {
+            return DeezerParser.RankSearchedTitleFirst(base.CleanupReleases(releases, isRecent));
         }
 
         public override IParseIndexerResponse GetParser()
