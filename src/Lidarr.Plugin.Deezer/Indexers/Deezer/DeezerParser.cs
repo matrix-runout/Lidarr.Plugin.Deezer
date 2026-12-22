@@ -60,9 +60,49 @@ namespace NzbDrone.Core.Indexers.Deezer
                     torrentInfos.AddRange(task.Result);
             }
             
-            return torrentInfos
-                .OrderByDescending(o => o.Size)
+            return OrderReleases(torrentInfos, searchedTitle);
+        }
+
+        // Results titled like the searched album first, then the largest. RankSearchedTitleFirst does the same for the
+        // whole search once its pages and requests are merged.
+        public static IList<ReleaseInfo> OrderReleases(IEnumerable<ReleaseInfo> releases, string searchedTitle)
+        {
+            return releases
+                .OrderByDescending(o => DeezerResultFilter.IsExactTitle(o.Album, searchedTitle))
+                .ThenByDescending(o => o.Size)
                 .ToArray();
+        }
+
+        // Lidarr's release title parser drops parenthesised text, so "Energy (Mell Hall Remix)" parses as "Energy" and
+        // passes an album search for "Energy" like the original does. Lidarr then ranks results of one quality by size:
+        // in 100 MB steps with ties kept in the order they arrive, or, when the quality has a preferred size, by
+        // distance from it, where a file just under the preferred size loses to one up to 100 MB over it. Either way the
+        // longer remix was listed first and an automatic search grabbed it.
+        //
+        // Lidarr compares indexer priority before size. When a search finds both the searched title and other versions
+        // of it, the other versions get a priority one step lower, which puts them after the searched title at the same
+        // quality, custom format score and year. Nothing is dropped, and a search that finds only other versions leaves
+        // them at the indexer's priority.
+        public static IList<ReleaseInfo> RankSearchedTitleFirst(IList<ReleaseInfo> releases)
+        {
+            var hasOtherVersions = releases.Any(IsOtherVersion);
+            if (!hasOtherVersions || releases.All(IsOtherVersion))
+            {
+                return releases;
+            }
+
+            foreach (var release in releases.Where(IsOtherVersion))
+            {
+                release.IndexerPriority++;
+            }
+
+            // a stable sort, so each group keeps its order
+            return releases.OrderBy(IsOtherVersion).ToList();
+        }
+
+        private static bool IsOtherVersion(ReleaseInfo release)
+        {
+            return release is DeezerReleaseInfo { IsOtherVersion: true };
         }
 
         // Deezer usually returns nothing for the artist:"..." query, so most searches are answered by the plain query,
@@ -357,8 +397,9 @@ namespace NzbDrone.Core.Indexers.Deezer
 
             var url = $"https://deezer.com/album/{x.AlbumId}";
 
-            var result = new ReleaseInfo
+            var result = new DeezerReleaseInfo
             {
+                IsOtherVersion = !string.IsNullOrWhiteSpace(searchedTitle) && !DeezerResultFilter.IsExactTitle(x.AlbumTitle, searchedTitle),
                 Guid = $"Deezer-{x.AlbumId}-{bitrate}",
                 Artist = x.ArtistName,
                 Album = x.AlbumTitle,

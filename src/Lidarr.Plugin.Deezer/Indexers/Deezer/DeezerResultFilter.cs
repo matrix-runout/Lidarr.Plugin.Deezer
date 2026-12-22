@@ -103,6 +103,25 @@ namespace NzbDrone.Core.Indexers.Deezer
             return candidate.Length > 0 && candidate == Normalize(searchedTitle) ? searchedTitle : deezerTitle;
         }
 
+        // whether Deezer's title is the searched title once case, accents and punctuation are set aside. An edition or
+        // version note ("(Deluxe)", "(Mell Hall Remix)") makes it a different title.
+        public static bool IsExactTitle(string deezerTitle, string searchedTitle)
+        {
+            if (string.IsNullOrWhiteSpace(deezerTitle) || string.IsNullOrWhiteSpace(searchedTitle))
+            {
+                return false;
+            }
+
+            // a title of symbols alone ("+", "÷") normalizes to nothing, so it only matches itself as written
+            if (string.Equals(deezerTitle.Trim(), searchedTitle.Trim(), StringComparison.Ordinal))
+            {
+                return true;
+            }
+
+            var searched = Normalize(searchedTitle);
+            return searched.Length > 0 && Normalize(deezerTitle) == searched;
+        }
+
         // Lidarr's release title parser drops parenthesised text from the album name (Lidarr/Lidarr#5849), so
         // "Dua Lipa - Blow Your Mind (Mwah) (2016)" parses as "Blow Your Mind", and an album search then rejects it as
         // "Wrong album" because "Blow Your Mind (Mwah)" was searched. That check ignores punctuation, so a result titled
