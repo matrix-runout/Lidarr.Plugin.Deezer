@@ -107,6 +107,17 @@ namespace NzbDrone.Core.Indexers.Deezer
         // version note ("(Deluxe)", "(Mell Hall Remix)") makes it a different title.
         public static bool IsExactTitle(string deezerTitle, string searchedTitle)
         {
+            if (string.IsNullOrWhiteSpace(deezerTitle) || string.IsNullOrWhiteSpace(searchedTitle))
+            {
+                return false;
+            }
+
+            // a title of symbols alone ("+", "÷") normalizes to nothing, so it only matches itself as written
+            if (string.Equals(deezerTitle.Trim(), searchedTitle.Trim(), StringComparison.Ordinal))
+            {
+                return true;
+            }
+
             var searched = Normalize(searchedTitle);
             return searched.Length > 0 && Normalize(deezerTitle) == searched;
         }

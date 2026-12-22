@@ -70,6 +70,8 @@ namespace Lidarr.Plugin.Deezer.Test
         [InlineData("Don’t Stop Me Now", "Don't Stop Me Now")]
         [InlineData("Energy (Remixes)", "Energy (Remixes)")]
         [InlineData("Blow Your Mind (Mwah)", "Blow Your Mind Mwah")]
+        [InlineData("+", "+")]
+        [InlineData(" ÷ ", "÷")]
         public void IsExactTitleIgnoresCaseAndPunctuation(string deezerTitle, string searched)
         {
             DeezerResultFilter.IsExactTitle(deezerTitle, searched).ShouldBeTrue();
@@ -78,6 +80,8 @@ namespace Lidarr.Plugin.Deezer.Test
         [Theory]
         [InlineData("Energy (Mell Hall Remix)", "Energy")]
         [InlineData("Energy", "Energy (Remixes)")]
+        [InlineData("+ (Deluxe)", "+")]
+        [InlineData("÷", "+")]
         [InlineData("Hybrid Theory (20th Anniversary Edition)", "Hybrid Theory")]
         [InlineData("Energy", null)]
         [InlineData("Energy", "")]
