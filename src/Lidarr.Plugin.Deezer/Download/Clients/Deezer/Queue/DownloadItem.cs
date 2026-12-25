@@ -306,7 +306,18 @@ namespace NzbDrone.Core.Download.Clients.Deezer.Queue
 
             try
             {
-                outPath = await WriteTrack(track, outPath, settings, cancellation);
+                var requestedPath = outPath;
+                outPath = await TrackRetry.RunAsync(
+                    () => WriteTrack(track, requestedPath, settings, cancellation),
+                    (ex, attempt) =>
+                    {
+                        // the next attempt writes the same file; a fallback may have left it under the other extension
+                        DeletePartialFile(requestedPath);
+                        logger.Warn("Deezer track {0} in {1} failed on attempt {2} of {3}, trying again: {4}", track, Title, attempt, TrackRetry.MaxAttempts, ex.Message);
+                    },
+                    attempt => TrackRetry.GetDelay(attempt, settings.DownloadDelay, Random.Shared),
+                    cancellation);
+
                 var verified = TrackVerifier.Verify(outPath, duration, Bitrate, settings.FallbackToLowerBitrate, GetMusicBrainzSeconds(track));
 
                 // a 128 grab can fall back up to 320; only a drop is worth reporting
