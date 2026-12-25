@@ -279,7 +279,7 @@ namespace NzbDrone.Core.Download.Clients.Deezer.Queue
         {
             // Every request for the track gets the same few attempts. The audio is the largest of them, but a reset
             // connection while reading the track page or tagging used to fail the album just the same.
-            Task<T> WithRetry<T>(Func<Task<T>> request, string step, Action beforeRetry = null) => TrackRetry.RunAsync(
+            Task<T> WithRetry<T>(Func<Task<T>> request, string step, Action beforeRetry = null, Func<Exception, bool> canRetry = null) => TrackRetry.RunAsync(
                 request,
                 (ex, attempt) =>
                 {
@@ -287,7 +287,8 @@ namespace NzbDrone.Core.Download.Clients.Deezer.Queue
                     logger.Warn("Deezer track {0} in {1}: {2} failed on attempt {3} of {4}, trying again: {5}", track, Title, step, attempt, TrackRetry.MaxAttempts, ex.Message);
                 },
                 attempt => TrackRetry.GetDelay(attempt, settings.DownloadDelay, Random.Shared),
-                cancellation);
+                cancellation,
+                canRetry);
 
             var page = await WithRetry(() => DeezerAPI.Instance.Client.GWApi.GetTrackPage(track, cancellation), "reading the track page");
 
@@ -369,7 +370,9 @@ namespace NzbDrone.Core.Download.Clients.Deezer.Queue
                 }
             }
 
-            // tagging asks Deezer for the track, the album and the cover before it changes the file, so it can run again
+            // Tagging asks Deezer for the track, the album and the cover before it changes the file, so a failed request
+            // can run again. A failure while saving the tags can't: the file was verified before this step and may now
+            // be damaged, and a second save that worked would hide that.
             var taggedPath = outPath;
             await WithRetry(
                 async () =>
@@ -377,7 +380,8 @@ namespace NzbDrone.Core.Download.Clients.Deezer.Queue
                     await DeezerAPI.Instance.Client.Downloader.ApplyMetadataToFile(track, taggedPath, 512, plainLyrics, GetMusicBrainzIdsForTrack(track), cancellation);
                     return true;
                 },
-                "tagging");
+                "tagging",
+                canRetry: ex => !TrackRetry.IsLocalFileError(ex));
             _writtenFiles.Add(outPath);
 
             // an empty list, or one with only blank lines, would write an empty .lrc that Lidarr imports next to the track

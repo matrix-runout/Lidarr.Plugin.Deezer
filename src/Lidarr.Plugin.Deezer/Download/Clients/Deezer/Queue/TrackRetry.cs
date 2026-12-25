@@ -25,12 +25,14 @@ namespace NzbDrone.Core.Download.Clients.Deezer.Queue
         // the error number in HResult
         private static readonly int[] DiskFullCodes = { unchecked((int)0x80070070), unchecked((int)0x80070027), 28 };
 
-        // onRetry runs before each new attempt with the failure and the number of the attempt that failed
+        // onRetry runs before each new attempt with the failure and the number of the attempt that failed.
+        // canRetry, when given, can refuse a failure that IsTransient would try again.
         public static async Task<T> RunAsync<T>(
             Func<Task<T>> download,
             Action<Exception, int> onRetry,
             Func<int, TimeSpan> delay,
-            CancellationToken cancellation)
+            CancellationToken cancellation,
+            Func<Exception, bool> canRetry = null)
         {
             for (var attempt = 1; ; attempt++)
             {
@@ -38,7 +40,7 @@ namespace NzbDrone.Core.Download.Clients.Deezer.Queue
                 {
                     return await download();
                 }
-                catch (Exception ex) when (attempt < MaxAttempts && IsTransient(ex, cancellation))
+                catch (Exception ex) when (attempt < MaxAttempts && IsTransient(ex, cancellation) && (canRetry == null || canRetry(ex)))
                 {
                     onRetry?.Invoke(ex, attempt);
                     await Task.Delay(delay(attempt), cancellation);
@@ -81,6 +83,10 @@ namespace NzbDrone.Core.Download.Clients.Deezer.Queue
                 _ => false
             };
         }
+
+        // An IOException from a file rather than from the connection. HttpClient reports a connection that fails while a
+        // response is read as an HttpIOException or an HttpRequestException.
+        internal static bool IsLocalFileError(Exception ex) => ex is IOException and not HttpIOException;
 
         // longer before each attempt, up to a minute, with jitter so retries from several downloads don't line up
         internal static TimeSpan GetDelay(int failedAttempt, int downloadDelayMs, Random random)

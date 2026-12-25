@@ -74,6 +74,34 @@ namespace Lidarr.Plugin.Deezer.Test
         }
 
         [Fact]
+        public async Task AFailureTheCallerRefusesIsNotTriedAgain()
+        {
+            var attempts = 0;
+
+            await Should.ThrowAsync<IOException>(() => TrackRetry.RunAsync(
+                () =>
+                {
+                    attempts++;
+                    return Task.FromException<string>(new IOException("The process cannot access the file."));
+                },
+                (_, _) => throw new InvalidOperationException("should not retry"),
+                NoDelay,
+                CancellationToken.None,
+                ex => !TrackRetry.IsLocalFileError(ex)));
+
+            attempts.ShouldBe(1);
+        }
+
+        [Fact]
+        public void OnlyAnIOExceptionFromAFileIsALocalFileError()
+        {
+            TrackRetry.IsLocalFileError(new IOException("The process cannot access the file.")).ShouldBeTrue();
+            TrackRetry.IsLocalFileError(new HttpIOException(HttpRequestError.ResponseEnded)).ShouldBeFalse();
+            TrackRetry.IsLocalFileError(new HttpRequestException("Connection reset")).ShouldBeFalse();
+            TrackRetry.IsLocalFileError(new TimeoutException()).ShouldBeFalse();
+        }
+
+        [Fact]
         public async Task ATrackThatKeepsFailingStopsAfterTheLastAttempt()
         {
             var attempts = 0;
