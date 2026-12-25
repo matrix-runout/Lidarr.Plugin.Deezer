@@ -277,7 +277,19 @@ namespace NzbDrone.Core.Download.Clients.Deezer.Queue
 
         private async Task DoTrackDownload(long track, DeezerSettings settings, Logger logger, CancellationToken cancellation = default)
         {
-            var page = await DeezerAPI.Instance.Client.GWApi.GetTrackPage(track, cancellation);
+            // Every request for the track gets the same few attempts. The audio is the largest of them, but a reset
+            // connection while reading the track page or tagging used to fail the album just the same.
+            Task<T> WithRetry<T>(Func<Task<T>> request, string step, Action beforeRetry = null) => TrackRetry.RunAsync(
+                request,
+                (ex, attempt) =>
+                {
+                    beforeRetry?.Invoke();
+                    logger.Warn("Deezer track {0} in {1}: {2} failed on attempt {3} of {4}, trying again: {5}", track, Title, step, attempt, TrackRetry.MaxAttempts, ex.Message);
+                },
+                attempt => TrackRetry.GetDelay(attempt, settings.DownloadDelay, Random.Shared),
+                cancellation);
+
+            var page = await WithRetry(() => DeezerAPI.Instance.Client.GWApi.GetTrackPage(track, cancellation), "reading the track page");
 
             var songTitle = page["DATA"]!["SNG_TITLE"]!.ToString();
             var songVersion = page["DATA"]?["VERSION"]?.ToString() ?? string.Empty;
@@ -307,16 +319,9 @@ namespace NzbDrone.Core.Download.Clients.Deezer.Queue
             try
             {
                 var requestedPath = outPath;
-                outPath = await TrackRetry.RunAsync(
-                    () => WriteTrack(track, requestedPath, settings, cancellation),
-                    (ex, attempt) =>
-                    {
-                        // the next attempt writes the same file; a fallback may have left it under the other extension
-                        DeletePartialFile(requestedPath);
-                        logger.Warn("Deezer track {0} in {1} failed on attempt {2} of {3}, trying again: {4}", track, Title, attempt, TrackRetry.MaxAttempts, ex.Message);
-                    },
-                    attempt => TrackRetry.GetDelay(attempt, settings.DownloadDelay, Random.Shared),
-                    cancellation);
+
+                // the next attempt writes the same file, so the partial one goes first
+                outPath = await WithRetry(() => WriteTrack(track, requestedPath, settings, cancellation), "the download", () => DeletePartialFile(requestedPath));
 
                 var verified = TrackVerifier.Verify(outPath, duration, Bitrate, settings.FallbackToLowerBitrate, GetMusicBrainzSeconds(track));
 
@@ -364,7 +369,15 @@ namespace NzbDrone.Core.Download.Clients.Deezer.Queue
                 }
             }
 
-            await DeezerAPI.Instance.Client.Downloader.ApplyMetadataToFile(track, outPath, 512, plainLyrics, GetMusicBrainzIdsForTrack(track), cancellation);
+            // tagging asks Deezer for the track, the album and the cover before it changes the file, so it can run again
+            var taggedPath = outPath;
+            await WithRetry(
+                async () =>
+                {
+                    await DeezerAPI.Instance.Client.Downloader.ApplyMetadataToFile(track, taggedPath, 512, plainLyrics, GetMusicBrainzIdsForTrack(track), cancellation);
+                    return true;
+                },
+                "tagging");
             _writtenFiles.Add(outPath);
 
             // an empty list, or one with only blank lines, would write an empty .lrc that Lidarr imports next to the track

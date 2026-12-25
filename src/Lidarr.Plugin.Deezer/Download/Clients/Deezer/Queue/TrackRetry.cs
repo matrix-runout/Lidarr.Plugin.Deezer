@@ -4,6 +4,7 @@ using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using DeezNET.Exceptions;
+using Newtonsoft.Json;
 
 namespace NzbDrone.Core.Download.Clients.Deezer.Queue
 {
@@ -16,6 +17,13 @@ namespace NzbDrone.Core.Download.Clients.Deezer.Queue
 
         // the pause before the first retry, when the Download Delay setting is shorter
         private const int MinDelayMs = 2000;
+
+        // the longest pause before jitter, however long the Download Delay setting is
+        private const int MaxDelayMs = 60000;
+
+        // "not enough space on the disk" and "the disk is full" on Windows; ENOSPC on Linux and macOS, where .NET puts
+        // the error number in HResult
+        private static readonly int[] DiskFullCodes = { unchecked((int)0x80070070), unchecked((int)0x80070027), 28 };
 
         // onRetry runs before each new attempt with the failure and the number of the attempt that failed
         public static async Task<T> RunAsync<T>(
@@ -56,9 +64,16 @@ namespace NzbDrone.Core.Download.Clients.Deezer.Queue
                 // a failed or reset connection; HttpClient reports a reset while reading the body as an IOException
                 HttpRequestException => true,
 
-                // a download path that is missing or too long is still that on the next attempt
+                // a download path that is missing or too long is still that on the next attempt, and so is a full disk
                 DirectoryNotFoundException or DriveNotFoundException or FileNotFoundException or PathTooLongException => false,
+                IOException io when Array.IndexOf(DiskFullCodes, io.HResult) >= 0 => false,
+
+                // an empty file read back after the download; the audio check reports the same file as a failed track
+                EndOfStreamException => false,
                 IOException => true,
+
+                // Deezer answered with an error page instead of JSON, as its gateway does with a 502 or 503
+                JsonReaderException => true,
 
                 // HttpClient reports its own timeout as a cancellation; a real one was ruled out above
                 OperationCanceledException => true,
@@ -67,10 +82,10 @@ namespace NzbDrone.Core.Download.Clients.Deezer.Queue
             };
         }
 
-        // longer before each attempt, with jitter so retries from several downloads don't line up
+        // longer before each attempt, up to a minute, with jitter so retries from several downloads don't line up
         internal static TimeSpan GetDelay(int failedAttempt, int downloadDelayMs, Random random)
         {
-            var baseMs = Math.Max(downloadDelayMs, MinDelayMs) * failedAttempt;
+            var baseMs = (int)Math.Min((long)Math.Max(downloadDelayMs, MinDelayMs) * failedAttempt, MaxDelayMs);
             return TimeSpan.FromMilliseconds(baseMs + random.Next(0, (baseMs / 2) + 1));
         }
     }
