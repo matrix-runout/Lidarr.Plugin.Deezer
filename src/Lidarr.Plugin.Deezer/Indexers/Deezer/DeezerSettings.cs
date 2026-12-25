@@ -15,7 +15,14 @@ namespace NzbDrone.Core.Indexers.Deezer
 
         // Password privacy makes Lidarr mask the ARL in the UI and API, and keep the stored value when the mask is saved back
         [FieldDefinition(0, Label = "ARL", Type = FieldType.Password, Privacy = PrivacyLevel.Password)]
-        public string Arl { get; set; } = "";
+        public string Arl
+        {
+            get => _arl;
+            // cleaned here so the search, the downloads and the health check all use the same value, including one saved before this existed
+            set => _arl = ARLUtilities.Clean(value);
+        }
+
+        private string _arl = "";
 
         // Lidarr can only mask a whole field, so this shows the last four characters to compare a saved ARL with a new one.
         // The setter ignores input; the value always comes from Arl.
