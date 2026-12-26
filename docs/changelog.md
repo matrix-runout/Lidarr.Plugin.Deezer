@@ -1,6 +1,22 @@
 # Changelog
 Each merge to `main` that changes the plugin publishes a release. Merges that only change documentation or CI configuration don't. Every release also lists its commits on the [Releases page](https://github.com/matrix-runout/Lidarr.Plugin.Deezer/releases).
 
+### 10.2.0.142
+- Includes DeezNET 1.2.9, built from [matrix-runout/DeezNET#15](https://github.com/matrix-runout/DeezNET/pull/15), [#16](https://github.com/matrix-runout/DeezNET/pull/16) and [#17](https://github.com/matrix-runout/DeezNET/pull/17).
+- A track that Deezer no longer serves under its own ID downloads from the replacement Deezer points it at, as the Deezer app does. Labels that deliver a release again leave the old track IDs without audio, and those tracks used to fail the album. Tags still come from the track Lidarr grabbed.
+- With **Fall Back to Lower Quality** on, a FLAC grab that has no MP3 320 either goes on to MP3 128 instead of failing. The setting's help text says so.
+- When a track has no audio at any quality, the plugin looks for the same recording on the track's other Deezer albums, such as a reissue or a deluxe edition. It uses the track there with the same ISRC and the same length, to within two seconds.
+- The plugin sends a request for a track, album or search page again once, after 2 seconds, when the connection drops or Deezer answers with a server error.
+- The plugin tags files with the ISRC, the barcode, the label, the copyright and the composers when Deezer has them.
+
+### 10.2.0.141
+- The indexer's **ARL** setting keeps only the ARL from what you paste. It removes spaces and line breaks, surrounding quotes, a trailing semicolon and a leading `arl=`, so a value copied from the browser's cookie list works as pasted.
+
+### 10.2.0.140
+- The plugin tries a track download that fails because of the connection up to three times before the track counts as failed. Before, one stalled, reset or closed connection failed the track, which failed the album, and Lidarr blocklisted a release that would have downloaded on the next try.
+- The plugin tries again after a stall, an incomplete download, a failed or reset connection, a timeout, and an error page from Deezer in place of an answer. It doesn't try again after a rejected ARL, a track with no audio, an error status from Deezer's CDN or a failed audio check. A missing or too-long download path and a full disk also fail the track at once.
+- The wait before each new attempt starts at 2 seconds and grows with each attempt and with the **Download Delay** setting, up to one minute.
+
 ### 10.2.0.134
 - Album searches list the release titled like the searched album ahead of other versions of it. Lidarr's release title parser drops the part of a title in parentheses, so a search for the single `Energy` also accepted `Energy (Mell Hall Remix)` and four more remix singles. Lidarr then preferred the remixes for their size, and an automatic search could grab one instead of the original. When a search finds both the searched title and other versions, the plugin now gives the other versions an indexer priority one step lower, which Lidarr compares before size.
 - The other versions still appear in the results and you can still grab them. A search that finds only other versions leaves them at the indexer's priority. A search for a remix release by its own title, such as `Energy (Mell Hall Remix)`, treats that title as the searched one.
