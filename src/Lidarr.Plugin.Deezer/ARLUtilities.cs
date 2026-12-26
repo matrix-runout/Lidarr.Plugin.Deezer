@@ -1,3 +1,5 @@
+using System.Linq;
+
 namespace NzbDrone.Plugin.Deezer
 {
     public static class ARLUtilities
@@ -26,6 +28,22 @@ namespace NzbDrone.Plugin.Deezer
 
 
             return true;
+        }
+
+        /// <summary>
+        /// Returns an ARL as Deezer expects it, from what people paste: the cookie as "arl=...;", the value in quotes, or
+        /// the value with a line break or spaces picked up on the way. An ARL has no whitespace of its own.
+        /// </summary>
+        public static string Clean(string arl)
+        {
+            if (string.IsNullOrEmpty(arl))
+                return arl ?? "";
+
+            var cleaned = string.Concat(arl.Where(c => !char.IsWhiteSpace(c))).Trim('"', '\'', ';');
+            if (cleaned.StartsWith("arl=", System.StringComparison.OrdinalIgnoreCase))
+                cleaned = cleaned["arl=".Length..].Trim('"', '\'', ';');
+
+            return cleaned;
         }
 
         /// <summary>
