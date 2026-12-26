@@ -30,7 +30,7 @@ namespace NzbDrone.Core.Download.Clients.Deezer
         [FieldDefinition(3, Label = "Download Delay", Unit = "ms", HelpText = "Minimum delay between track downloads. Deezer has been known to invalidate ARLs that are used to make requests in rapid succession; a small delay makes the traffic pattern look less automated. A random amount of jitter (up to half this value) is added on top.", Type = FieldType.Number, Advanced = true)]
         public int DownloadDelay { get; set; } = 1500;
 
-        [FieldDefinition(4, Label = "Fall Back to Lower Quality", HelpText = "If a track is not available at the grabbed quality, download it at the best lower quality Deezer has instead of failing it. Lidarr reads the actual quality from the files on import, so a FLAC grab can import as MP3 320, or as MP3 128 when that is all there is. Albums that come back partly lower are listed under System > Status.", Type = FieldType.Checkbox, Advanced = true)]
+        [FieldDefinition(4, Label = "Fall Back to Lower Quality", HelpText = "If a track is not available at the grabbed quality, download the same track at a lower quality instead of failing it. Lidarr reads the actual quality from the files on import, so a FLAC grab can import as MP3 320, or as MP3 128 when the track has no MP3 320. The same recording on another Deezer album is only tried after every quality of the track has failed. Albums that come back partly lower are listed under System > Status.", Type = FieldType.Checkbox, Advanced = true)]
         public bool FallbackToLowerBitrate { get; set; } = false;
 
         public NzbDroneValidationResult Validate()
