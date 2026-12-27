@@ -1,6 +1,14 @@
 # Changelog
 Each merge to `main` that changes the plugin publishes a release. Merges that only change documentation or CI configuration don't. Every release also lists its commits on the [Releases page](https://github.com/matrix-runout/Lidarr.Plugin.Deezer/releases).
 
+### 10.2.0.150
+- Includes DeezNET built from [matrix-runout/DeezNET#19](https://github.com/matrix-runout/DeezNET/pull/19).
+- When Deezer's CDN refuses the same recording on another album, the plugin tries the track's next album at that quality. It moves to the quality below only after the last album. Before, one refused copy sent the download straight to the lower quality.
+- A file the CDN refused isn't requested again when another album lists it under a different track ID.
+- A server error or a rate limit from the CDN for a replacement track, or for another album's copy, now fails the track instead of lowering the quality. A later attempt can still get the better file.
+- When no copy downloads, the error in the Lidarr log is the CDN's refusal and not a report that the track has no audio.
+- The help text for **Fall Back to Lower Quality** says that the plugin tries a replacement Deezer names for the track at each quality before the next one down.
+
 ### 10.2.0.145
 - Includes DeezNET built from [matrix-runout/DeezNET#18](https://github.com/matrix-runout/DeezNET/pull/18).
 - With **Fall Back to Lower Quality** on, a download that's already below the grabbed quality goes on to the next quality when Deezer's CDN refuses the file. Before, a FLAC grab that the CDN refused at MP3 320 failed without trying MP3 128. After the last quality, the plugin looks for the same recording on the track's other Deezer albums.
